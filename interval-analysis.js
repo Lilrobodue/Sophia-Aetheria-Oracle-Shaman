@@ -35,12 +35,13 @@
     { name: 'double_octave',  value: 4.0 },
   ];
 
+  // Session lengths are a design choice: the lower the layer, the longer the session.
   const DURATION_PROTOCOL = {
-    HEAD:  { min: 15, optimal: 20, max: 30,  label: 'Neural tissue — fastest response' },
-    HEART: { min: 25, optimal: 30, max: 45,  label: 'Emotional/organ tissue — medium density' },
-    GUT:   { min: 40, optimal: 45, max: 60,  label: 'Physical body — densest tissue' },
-    FULL_ALIGNMENT: { min: 60, optimal: 75, max: 90, label: 'Full body coherence — all layers' },
-    VORTEX: { min: 40, optimal: 45, max: 50, label: 'Monastery protocol — 45 min standard' },
+    HEAD:  { min: 15, optimal: 20, max: 30,  label: 'HEAD layer — the shortest sessions' },
+    HEART: { min: 25, optimal: 30, max: 45,  label: 'HEART layer — middle-length sessions' },
+    GUT:   { min: 40, optimal: 45, max: 60,  label: 'GUT layer — the longest sessions' },
+    FULL_ALIGNMENT: { min: 60, optimal: 75, max: 90, label: 'All three layers' },
+    VORTEX: { min: 40, optimal: 45, max: 50, label: 'Monastery length — 45 min standard' },
     OUROBOROS: { min: 25, optimal: 30, max: 40, label: 'Closed loop — complete circuit' },
     CABI:  { min: 75, optimal: 90, max: 120, label: 'Full CABI journey — 110 steps' },
   };

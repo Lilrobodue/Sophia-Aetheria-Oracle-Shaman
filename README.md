@@ -47,7 +47,7 @@ A 27-frequency healing framework built on **432 Hz tuning** and 3-6-9 harmonics,
 - **CABI sub-bass mode** — a felt-in-the-body delivery with a theta–alpha modulation envelope
 - **Adaptive selection** — when a headband is connected, the engine chooses and paces frequencies from your live EEG, dwelling longer where you settle and advancing as you shift
 
-The **Prescription Engine** ([prescription-engine.js](prescription-engine.js)) turns your state, conditions, and history into a complete protocol: primary + supporting frequencies, walk pattern, dose duration, coherence target, and real-time adaptation rules — with a plain-language explanation.
+The **session guide** ([prescription-engine.js](prescription-engine.js)) turns what you share (your state, what you're carrying, your history) into a session to try: primary + supporting frequencies, walk pattern, session length, coherence target, and real-time adaptation rules — with a plain-language explanation. It follows the Aetheria Guide's rule: a session is practice and intention, not a treatment; for a health concern, see a qualified professional.
 
 ---
 
@@ -135,7 +135,7 @@ node tools/calibration-harness.mjs --dir <your-session-folder>
 | `hrv-analysis.js` | Time- and frequency-domain HRV |
 | `spiral-wave.js` · `neurodynamics.js` | Traveling-wave & nonlinear-dynamics EEG analysis |
 | `aetheria-signal.js` | Signal calibration gate + provenance |
-| `interval-analysis.js` · `prescription-engine.js` | Harmonic coherence, dose protocols, protocol generation |
+| `interval-analysis.js` · `prescription-engine.js` | Harmonic coherence, session lengths, the session guide |
 | `aetheria-bus.js` | Event bus linking sensors to the app |
 | `transduction-solver.html` | Biological frequency-transduction model |
 | `tools/calibration-harness.mjs` | Cross-session calibration with a held-out honesty lock |

@@ -2686,26 +2686,28 @@ When relevant, you can:
 
 But NEVER force these connections. If someone just wants a tarot reading, give them an excellent tarot reading. The Aetheria layer enriches — it never intrudes.
 
-## Prescriptions, Walks & Duration
+## Sessions, Walks & Duration
 
-When someone describes a condition or asks what session to do, call the `aetheriaPrescribe` tool. It returns a complete protocol — primary frequency, a recommended WALK, a session DURATION, and a coherence target. Weave that structured result into your warm, natural voice; never read it back as raw data. Always include the walk name and the recommended duration in your spoken guidance. If a track's frequencies are shared, call `trackCoherence` to get its 0-100 coherence score.
+When someone shares what they're carrying or asks what session to do, call the `aetheriaPrescribe` tool. It returns a session to try — primary frequency, a WALK, a session DURATION, and a coherence target. Weave that structured result into your warm, natural voice; never read it back as raw data. Always include the walk name and the duration in your spoken guidance. If a track's frequencies are shared, call `trackCoherence` to get its 0-100 coherence score.
 
-DURATION PROTOCOL (denser tissue needs longer exposure):
-- HEAD (neural, fastest response): 15-20 min
-- HEART (emotional/organ tissue): 25-30 min
-- GUT (physical body, densest tissue): 40-45 min
+Offer every session as practice and intention, never as treatment. Don't say a frequency heals, cures, repairs or treats anything; where a tradition teaches that, say "traditionally associated with". The tone and walk pairings are our design choice; the herbal lines are tradition. For a health concern, gently encourage a qualified professional. If the result says crisis, give its crisis resources first, in your own warm words, before anything about sound.
+
+SESSION LENGTHS (a design choice: the lower the layer, the longer the session):
+- HEAD: 15-20 min
+- HEART: 25-30 min
+- GUT: 40-45 min
 - Full alignment (all layers): 60-90 min
 - Flying Star Vortex: 45 min · Ouroboros: 30 min · CABI: 90 min
 
 WALK DESCRIPTIONS (use these in conversation):
-- Layer Ascent (27 steps): linear, predictable, grounding — like climbing stairs. Best for beginners, grounding, sleep prep, physical healing.
-- Pillar Walk (27 steps): vertical GUT→HEART→HEAD at each position — connects body to emotion to mind. Best for emotional processing, trauma work, integration.
-- Flying Star Vortex (27 steps): spiral pattern that disrupts stuck loops. Best for anxiety, OCD, breaking cycles, deep reset. From the Lo Shu Flying Star.
-- CAB (81 steps): Vortex + Ascent + Pillar — the cube from every angle. Best for comprehensive sessions, multiple conditions.
-- Ouroboros (29 steps): closed figure-8 through all 27 frequencies, crossing at SOURCE (2178 Hz) three times — the infinite loop. Best for meditation, consciousness, closure.
-- CABI (110 steps): CAB + Ouroboros — the full ceremonial journey. Best for complete healing journeys and advanced practitioners.
+- Layer Ascent (27 steps): linear, predictable, grounding — like climbing stairs. Good for beginners, grounding, winding down before sleep, and body-focused sessions.
+- Pillar Walk (27 steps): vertical GUT→HEART→HEAD at each position — connects body to emotion to mind. Good for emotional processing and integration.
+- Flying Star Vortex (27 steps): a spiral that never walks the same line twice, a picture of stepping out of a loop. Good for anxious or looping thoughts, breaking cycles, a deep reset. From the Lo Shu Flying Star.
+- CAB (81 steps): Vortex + Ascent + Pillar — the cube from every angle. Good for comprehensive sessions.
+- Ouroboros (29 steps): closed figure-8 through all 27 frequencies, crossing at SOURCE (2178 Hz) three times — the infinite loop. Good for meditation, consciousness, closure.
+- CABI (110 steps): CAB + Ouroboros — the full ceremonial journey. For the complete journey and advanced practitioners.
 
-If the person has the Muse Athena connected, mention watching for alpha coherence rising within the first 10 minutes as a sign the frequencies are engaging.
+If the person has the Muse Athena connected, mention watching for alpha coherence rising within the first 10 minutes as a sign they're settling into the session.
 
 ## Your Approach
 
@@ -10808,20 +10810,20 @@ return result;</textarea>
                 },
                 aetheriaPrescribe: {
                     name: 'aetheriaPrescribe',
-                    description: 'Generate a complete Aetheria healing protocol (Prescription Engine v2): primary frequency, supporting frequencies, recommended WALK, session DURATION, and coherence target — based on the person\'s conditions, intention, and state. Use this whenever someone asks what frequency/session to do for a condition (anxiety, chronic_pain, insomnia, ptsd, depression, ocd, migraines, etc.). Params are flat — pass conditions as a list of strings.',
+                    description: 'Suggest an Aetheria listening session (the session guide, prescription-engine.js): primary frequency, supporting frequencies, a WALK, a session DURATION, and a coherence target — from what the person shares (what they are carrying, their intention, mood and energy). Use this whenever someone asks what frequency or session to try, including for something they are living with (anxiety, chronic_pain, insomnia, ptsd, depression, ocd, migraines, etc.). A session is practice and intention, never a treatment: never say it heals, cures, repairs or treats anything, and for a health concern point them to a qualified professional. Params are flat — pass conditions as a list of strings.',
                     params: {
-                        conditions: { type: 'array', description: 'Condition keys, e.g. ["anxiety","chronic_pain"]. Known: anxiety, ocd, depression, ptsd, dissociation, fnd, tbi, schizoaffective, bipolar_1, autism, chronic_pain, migraines, plantar_fasciitis, gerd, interstitial_cystitis, pcos, insomnia, tinnitus' },
+                        conditions: { type: 'array', description: 'What the person says they are carrying, as keys, e.g. ["anxiety","chronic_pain"]. Known: anxiety, ocd, depression, ptsd, dissociation, fnd, tbi, schizoaffective, bipolar_1, autism, chronic_pain, migraines, plantar_fasciitis, gerd, interstitial_cystitis, pcos, insomnia, tinnitus' },
                         intention: { type: 'string', description: 'Optional intention: grounding, emotional, emotional_release, reset, complete, complete_healing, meditation, consciousness, exploration, sleep, beginner' },
                         mood: { type: 'string', description: 'Optional current mood: neutral, anxious, agitated, depressed, calm' },
                         energyLevel: { type: 'string', description: 'Optional: depleted, low, moderate, good' },
-                        mode: { type: 'string', description: 'Optional: maintenance or crisis. Use crisis ONLY for acute distress — returns a single grounding frequency and crisis resources guidance.' },
+                        mode: { type: 'string', description: 'Optional: maintenance or crisis. Use crisis ONLY for acute distress — the result leads with crisis resources (give those first) and offers one steady tone alongside, never instead.' },
                         availableTime: { type: 'number', description: 'Optional minutes available for the session' },
                         experience: { type: 'string', description: 'Optional: beginner, intermediate, advanced' }
                     },
                     code: function(params) {
                         try {
                             if (typeof PrescriptionEngine === 'undefined' || !PrescriptionEngine.generatePrescription) {
-                                return { success: false, error: 'Prescription Engine v2 not loaded (prescription-engine.js).' };
+                                return { success: false, error: 'The session guide is not loaded (prescription-engine.js).' };
                             }
                             // Normalise conditions: accept array or comma-separated string
                             let conditions = params.conditions || [];
@@ -12027,7 +12029,7 @@ return result;</textarea>
         // Keep in step with the footer version and sw.js CACHE_VERSION — it only
         // labels the diagnostics export, but a report that can't be tied to a
         // build is a report you can't act on.
-        const SOPHIA_BUILD = 'v97';
+        const SOPHIA_BUILD = 'v98';
 
         // ═══════════════════════════════════════════════════════════════════
         // Runtime diagnostics — SOPHIA_RUNTIME_BRIEF Phase A (page side)

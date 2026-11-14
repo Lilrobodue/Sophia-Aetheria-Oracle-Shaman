@@ -10860,6 +10860,10 @@ return result;</textarea>
                                     dominantRegime: rx.conditions && rx.conditions.dominantRegime,
                                     safety: rx.safety,
                                     crisis: !!rx.crisis,
+                                    // Also as their own fields, so a small model that rewrites the
+                                    // explanation still has them (crisisResources only in crisis).
+                                    crisisResources: rx.crisisResources,
+                                    practiceNote: rx.practiceNote,
                                     explanation: rx.explanation
                                 }
                             };

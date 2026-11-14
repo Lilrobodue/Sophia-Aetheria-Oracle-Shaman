@@ -1,16 +1,26 @@
 /**
- * Aetheria Prescription Engine v2 — the brain of the healing system
+ * Aetheria Session Guide (prescription-engine.js, v2 with the Guide's words)
  * Primary target: Sophia Oracle Shaman. Also usable by RCT and Coherence Lab.
  *
- * Takes everything known about the user (conditions, state, time, history,
- * real-time EEG) and produces a complete healing protocol: primary frequency,
+ * Takes what the person shares (what they're carrying, their state, time,
+ * history, real-time EEG) and suggests a listening session: primary frequency,
  * supporting frequencies, walk pattern, duration, coherence target, real-time
- * adaptation rules, safety flags, and a natural-language explanation.
+ * adaptation rules, safety notes, and a plain-language explanation.
+ *
+ * The words follow the Aetheria Guide: "We don't say a sound heals, cures,
+ * repairs DNA or activates the pineal gland. Where a tradition teaches that,
+ * we write 'Traditionally associated with …' and tag it Tradition. Nothing in
+ * Aetheria is a treatment; for a health concern, see a qualified professional."
+ * So a session is offered as practice and intention. The tone and walk
+ * pairings carry the tag 'design' (Design choice), the herbal lines 'tradition'.
+ * The code names (PrescriptionEngine, generatePrescription, CONDITION_MAP and
+ * the condition keys) stay as they were, so callers keep working.
  *
  * Module style: UMD-ish. Attaches `PrescriptionEngine` to the global object and
  * sets module.exports under CommonJS. Depends on IntervalAnalysis for
  * recommendDuration / DURATION_PROTOCOL (loaded first), with a local fallback
- * so the engine also works standalone.
+ * so the engine also works standalone. The duration labels are the engine's
+ * own (DURATION_LABELS), whichever copy of IntervalAnalysis is loaded.
  */
 (function (global) {
   'use strict';
@@ -20,14 +30,26 @@
 
   function safeRequire(p) { try { return require(p); } catch (e) { return null; } }
 
+  // Session lengths are a design choice: the lower the layer, the longer the session.
+  const DURATION_LABELS = {
+    HEAD: 'HEAD layer — the shortest sessions',
+    HEART: 'HEART layer — middle-length sessions',
+    GUT: 'GUT layer — the longest sessions',
+    FULL_ALIGNMENT: 'All three layers',
+    VORTEX: 'Monastery length — 45 min standard',
+    OUROBOROS: 'Closed loop — complete circuit',
+    CABI: 'Full CABI journey — 110 steps',
+  };
+  const DURATION_NOTE = 'The lengths are our design choice: the lower the layer, the longer the session.';
+
   const DURATION_PROTOCOL = (IA && IA.DURATION_PROTOCOL) || {
-    HEAD:  { min: 15, optimal: 20, max: 30,  label: 'Neural tissue — fastest response' },
-    HEART: { min: 25, optimal: 30, max: 45,  label: 'Emotional/organ tissue — medium density' },
-    GUT:   { min: 40, optimal: 45, max: 60,  label: 'Physical body — densest tissue' },
-    FULL_ALIGNMENT: { min: 60, optimal: 75, max: 90, label: 'Full body coherence — all layers' },
-    VORTEX: { min: 40, optimal: 45, max: 50, label: 'Monastery protocol — 45 min standard' },
-    OUROBOROS: { min: 25, optimal: 30, max: 40, label: 'Closed loop — complete circuit' },
-    CABI:  { min: 75, optimal: 90, max: 120, label: 'Full CABI journey — 110 steps' },
+    HEAD:  { min: 15, optimal: 20, max: 30,  label: DURATION_LABELS.HEAD },
+    HEART: { min: 25, optimal: 30, max: 45,  label: DURATION_LABELS.HEART },
+    GUT:   { min: 40, optimal: 45, max: 60,  label: DURATION_LABELS.GUT },
+    FULL_ALIGNMENT: { min: 60, optimal: 75, max: 90, label: DURATION_LABELS.FULL_ALIGNMENT },
+    VORTEX: { min: 40, optimal: 45, max: 50, label: DURATION_LABELS.VORTEX },
+    OUROBOROS: { min: 25, optimal: 30, max: 40, label: DURATION_LABELS.OUROBOROS },
+    CABI:  { min: 75, optimal: 90, max: 120, label: DURATION_LABELS.CABI },
   };
 
   const recommendDuration = (IA && IA.recommendDuration) || function (regime, walkType) {
@@ -40,7 +62,36 @@
     return DURATION_PROTOCOL.FULL_ALIGNMENT;
   };
 
+  // The engine's own words for a duration protocol (found by identity, else by its numbers).
+  function durationLabel(proto) {
+    if (!proto) return '';
+    const keys = Object.keys(DURATION_PROTOCOL);
+    const key = keys.find(k => DURATION_PROTOCOL[k] === proto) ||
+      keys.find(k => DURATION_PROTOCOL[k].min === proto.min && DURATION_PROTOCOL[k].optimal === proto.optimal && DURATION_PROTOCOL[k].max === proto.max);
+    return (key && DURATION_LABELS[key]) || proto.label || '';
+  }
+
   function average(arr) { return arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0; }
+
+  // ─── THE GUIDE'S WORDS ───
+  const PRACTICE_NOTE = 'This is a listening practice, not a treatment. For a health concern, see a qualified professional.';
+  const TAGS_NOTE = 'The tone and walk pairings are our design choice.';
+  const TAGS_NOTE_HERBS = 'The tone and walk pairings are our design choice; the herbal lines are tradition.';
+  const CRISIS_RESOURCES = 'If you’re in danger, or thinking about ending your life, please reach out now: call or text 988 in the US or Canada, call your local emergency number, or find a line near you at findahelpline.com. Or call someone you trust. A sound session can’t stand in for that help.';
+  const HERB_CAUTION = 'Herbs can interact with medicines and aren’t right for everyone: ask a doctor or pharmacist first if you take any medicine, or are pregnant or breastfeeding.';
+
+  // How a condition key reads in a sentence (the keys stay as they are).
+  const CONDITION_LABELS = {
+    anxiety: 'anxiety', ocd: 'OCD', depression: 'depression', ptsd: 'PTSD', dissociation: 'dissociation',
+    fnd: 'FND', tbi: 'a brain injury (TBI)', schizoaffective: 'schizoaffective disorder', bipolar_1: 'bipolar I',
+    autism: 'autism', chronic_pain: 'chronic pain', migraines: 'migraines', plantar_fasciitis: 'plantar fasciitis',
+    gerd: 'reflux (GERD)', interstitial_cystitis: 'interstitial cystitis', pcos: 'PCOS', insomnia: 'sleeplessness',
+    tinnitus: 'tinnitus',
+  };
+  function conditionLabel(key) {
+    if (!key) return '';
+    return CONDITION_LABELS[key] || String(key).replace(/_/g, ' ');
+  }
 
   // ═══════════════════════════════════════════════════════════════
   // LAYER 2: SAFETY FILTER (runs FIRST)
@@ -56,7 +107,7 @@
       warnings.push({
         type: 'von_willebrand',
         severity: 'high',
-        message: 'Von Willebrand Disease detected. If this prescription includes herbal recommendations, the following require doctor clearance before use: turmeric, ginger, feverfew, skullcap, ginkgo biloba, garlic (concentrated). Frequency listening itself is safe.',
+        message: 'A bleeding disorder (von Willebrand disease) is noted. Some herbs this guide can name affect bleeding: turmeric, ginger, feverfew, skullcap, ginkgo biloba and concentrated garlic. Ask your doctor before using any of them.',
         herbs_requiring_clearance: ['turmeric', 'ginger', 'feverfew', 'skullcap', 'ginkgo', 'garlic']
       });
     }
@@ -67,7 +118,7 @@
         warnings.push({
           type: 'bipolar_mania_risk',
           severity: 'medium',
-          message: 'User appears agitated with bipolar history. Avoid high-energy HEAD frequencies. Prescribe grounding GUT frequencies with calming HEART bridge. Monitor for escalation.',
+          message: 'Agitated, with bipolar disorder noted: this session stays with grounding GUT tones and a calm HEART bridge, and skips the bright HEAD tones. If the agitation grows, stop and reach out to your care team or someone you trust.',
         });
         contraindicated.push('HEAD_when_agitated');
       }
@@ -75,7 +126,7 @@
         warnings.push({
           type: 'bipolar_depression',
           severity: 'low',
-          message: 'Bipolar depression detected. Gentle GUT grounding followed by HEART opening is appropriate. Avoid sudden jumps to high-energy HEAD frequencies. Gradual ascent preferred.',
+          message: 'Low mood, with bipolar disorder noted: this session starts with gentle GUT tones and rises slowly to HEART, with no sudden jumps to the bright HEAD tones.',
         });
       }
     }
@@ -85,7 +136,7 @@
       warnings.push({
         type: 'energy_depleted',
         severity: 'medium',
-        message: 'User reports depleted energy. Recommend shorter session with gentle frequencies. Avoid demanding walks (CABI, Vortex). Layer Ascent or single-frequency focus recommended.',
+        message: 'Your energy is low today: a shorter session with gentle tones, Layer Ascent or a single tone, rather than the long walks (CABI, Vortex).',
       });
     }
 
@@ -94,7 +145,7 @@
       warnings.push({
         type: 'crisis_mode',
         severity: 'high',
-        message: 'User is in crisis. Prescribe immediate grounding: GUT 528 Hz (SOURCE mirror), single frequency, no complex walk. Duration: as long as needed. If suicidal ideation present, frequency healing is supplementary — direct to crisis resources immediately.',
+        message: `${CRISIS_RESOURCES} One steady tone (528 Hz) is offered alongside that help, never instead of it.`,
       });
     }
 
@@ -103,6 +154,7 @@
 
   // ═══════════════════════════════════════════════════════════════
   // LAYER 3: CONDITION -> FREQUENCY MAPPING
+  // Each pairing is a design choice (tag 'design'), not a treatment.
   // ═══════════════════════════════════════════════════════════════
   const CONDITION_MAP = {
     // ─── NEUROLOGICAL ───
@@ -115,7 +167,8 @@
       regime_priority: 'GUT',
       walk_affinity: ['Flying Star Vortex', 'Ouroboros'],
       duration_tier: 'HEART',
-      description: 'Anxiety responds to grounding GUT frequencies that establish safety, followed by HEART SOURCE for centering.'
+      tag: 'design',
+      description: 'For anxious days we start on the GUT layer, the ground of the cube, with 639 Connection, then turn to SOURCE (2178 Hz) at the HEART’s centre as a place to settle.'
     },
     ocd: {
       primary: { regime: 'GUT', pos: 7, hz: 741, name: 'Awakening' },
@@ -126,7 +179,8 @@
       regime_priority: 'GUT',
       walk_affinity: ['Flying Star Vortex'],
       duration_tier: 'HEART',
-      description: 'OCD loops respond to Transmutation (417 Hz) for pattern breaking and Vortex walk for disrupting recursive cycles.'
+      tag: 'design',
+      description: 'For looping thoughts, 741 Awakening leads, then 417 Transmutation, traditionally associated with change, on the Flying Star Vortex: its spiral never walks the same line twice.'
     },
     depression: {
       primary: { regime: 'GUT', pos: 5, hz: 528, name: 'Love Frequency' },
@@ -137,7 +191,8 @@
       regime_priority: 'HEART',
       walk_affinity: ['Layer Ascent', 'Pillar Walk'],
       duration_tier: 'HEART',
-      description: 'Depression responds to Love Frequency (528) for emotional opening, Liberation (396) for releasing stuck energy, ascending toward SOURCE.'
+      tag: 'design',
+      description: 'For heavy days, 528 Love Frequency leads, with 396 Liberation, traditionally associated with letting go, on a climb toward SOURCE (2178 Hz).'
     },
     ptsd: {
       primary: { regime: 'GUT', pos: 1, hz: 174, name: 'Foundation' },
@@ -148,7 +203,8 @@
       regime_priority: 'GUT',
       walk_affinity: ['Layer Ascent', 'Pillar Walk'],
       duration_tier: 'GUT',
-      description: 'PTSD responds to Foundation (174 Hz) for establishing safety in the body. Deep GUT grounding before any emotional work. Long sessions recommended.'
+      tag: 'design',
+      description: 'We begin on 174 Foundation, the lowest tone, and stay in the GUT layer, with the body and the ground, before any emotional work. We suggest longer sessions.'
     },
     dissociation: {
       primary: { regime: 'GUT', pos: 1, hz: 174, name: 'Foundation' },
@@ -159,7 +215,8 @@
       regime_priority: 'GUT',
       walk_affinity: ['Layer Ascent'],
       duration_tier: 'GUT',
-      description: 'Dissociation needs grounding. Foundation (174 Hz) anchors awareness in the body. Avoid complex or disorienting walks. Layer Ascent provides predictable, safe progression.'
+      tag: 'design',
+      description: 'We stay close to the ground: 174 Foundation, the lowest tone, as an anchor for your attention in the body, on a walk with nothing disorienting. Layer Ascent goes one predictable step at a time.'
     },
     fnd: {
       primary: { regime: 'GUT', pos: 5, hz: 528, name: 'Love Frequency' },
@@ -170,10 +227,11 @@
       regime_priority: 'GUT',
       walk_affinity: ['Layer Ascent', 'Ouroboros'],
       duration_tier: 'GUT',
-      description: 'FND is the nervous system expressing overload. GUT grounding calms the physical body. Long sessions (45+ min) allow the nervous system to fully de-escalate.'
+      tag: 'design',
+      description: 'When everything feels like too much, we stay in the GUT layer: 528 Love Frequency leads, with 174 Foundation beneath it. Long sessions (45 min or more) give time to slow right down.'
     },
     tbi: {
-      primary: { regime: 'HEAD', pos: 5, hz: 4920, name: 'Harmony' },
+      primary: { regime: 'HEAD', pos: 5, hz: 4920, name: 'Expressive Truth' },
       secondary: [
         { regime: 'GUT', pos: 5, hz: 528, name: 'Love Frequency' },
         { regime: 'HEART', pos: 5, hz: 2178, name: 'SOURCE' }
@@ -181,7 +239,8 @@
       regime_priority: 'HEAD',
       walk_affinity: ['Pillar Walk', 'Ouroboros'],
       duration_tier: 'HEAD',
-      description: 'TBI responds to HEAD frequencies for neural repair. SOURCE (2178) provides the universal center. Pillar Walk connects body awareness to cognitive function. Neuroprotective focus.'
+      tag: 'design',
+      description: 'After a brain injury we pair the session with the HEAD layer: 4920 Expressive Truth leads, with 528 Love Frequency and SOURCE (2178 Hz), the centre of the cube. The Pillar Walk joins body, feeling and mind at each step.'
     },
     schizoaffective: {
       primary: { regime: 'HEART', pos: 5, hz: 2178, name: 'SOURCE' },
@@ -192,7 +251,8 @@
       regime_priority: 'HEART',
       walk_affinity: ['Layer Ascent', 'Pillar Walk'],
       duration_tier: 'HEART',
-      description: 'SOURCE (2178 Hz) provides centering and stability. Avoid complex or disorienting walks during unstable periods. Gentle ascending progression preferred. GUT grounding before any HEART or HEAD work.'
+      tag: 'design',
+      description: 'SOURCE (2178 Hz), the centre of the cube, is the session’s still point. In unsettled times we keep to gentle walks with nothing disorienting, rising slowly, and always start in GUT before any HEART or HEAD work.'
     },
     bipolar_1: {
       primary: { regime: 'HEART', pos: 5, hz: 2178, name: 'SOURCE' },
@@ -203,7 +263,8 @@
       regime_priority: 'HEART',
       walk_affinity: ['Layer Ascent'],
       duration_tier: 'HEART',
-      description: 'Bipolar cycling benefits from SOURCE centering. During depression: gentle GUT grounding ascending to HEART. During mania: ONLY GUT grounding, avoid HEAD stimulation. Layer Ascent for predictability.'
+      tag: 'design',
+      description: 'SOURCE (2178 Hz), the centre of the cube, is the still point. On low days: gentle GUT tones rising to HEART. On high, racing days: GUT only, with no HEAD tones. Layer Ascent keeps every step predictable.'
     },
     autism: {
       primary: { regime: 'GUT', pos: 5, hz: 528, name: 'Love Frequency' },
@@ -214,7 +275,8 @@
       regime_priority: 'GUT',
       walk_affinity: ['Layer Ascent'],
       duration_tier: 'GUT',
-      description: 'Autistic nervous system benefits from GUT grounding to reduce sensory overload. Predictable walks only — no Vortex (too disorienting for sensory-sensitive users unless experienced). Foundation (174) for body safety, Love (528) for emotional regulation.'
+      tag: 'design',
+      description: 'We keep to the GUT layer and predictable walks, at a comfortable volume: no Vortex unless you know it well, since its spiral can feel disorienting. 174 Foundation for the ground, 528 Love Frequency to settle.'
     },
     // ─── PAIN ───
     chronic_pain: {
@@ -226,7 +288,8 @@
       regime_priority: 'GUT',
       walk_affinity: ['Flying Star Vortex', 'Layer Ascent'],
       duration_tier: 'GUT',
-      description: 'Chronic pain lives in dense tissue. Liberation (396) for releasing held pain patterns. Long GUT sessions (45+ min) as per monastery protocol — dense matter needs sustained exposure.'
+      tag: 'design',
+      description: 'For pain that stays, 396 Liberation leads, traditionally associated with letting go, in long GUT sessions (45 min or more).'
     },
     migraines: {
       primary: { regime: 'GUT', pos: 9, hz: 963, name: 'Sri Yantra' },
@@ -237,7 +300,8 @@
       regime_priority: 'GUT',
       walk_affinity: ['Layer Ascent'],
       duration_tier: 'GUT',
-      description: 'Migraine with aura: avoid stimulating frequencies. Gentle GUT grounding. Foundation (174) for body calming. Sri Yantra (963) for coherence building at the GUT-HEART transition. Quiet, low volume, extended sessions.'
+      tag: 'design',
+      description: 'With a migraine, nothing bright: quiet, low volume, gentle GUT tones. 963 Sri Yantra, at the top of the GUT layer, leads, with 174 Foundation and 528 Love Frequency beneath it, in long, quiet sessions. Stop if sound makes it worse.'
     },
     plantar_fasciitis: {
       primary: { regime: 'GUT', pos: 1, hz: 174, name: 'Foundation' },
@@ -247,7 +311,8 @@
       regime_priority: 'GUT',
       walk_affinity: ['Layer Ascent'],
       duration_tier: 'GUT',
-      description: 'Foundation (174 Hz) — the lowest, most physically grounding frequency. Targets the literal foundation of the body (feet). Long GUT sessions for dense tissue penetration.'
+      tag: 'design',
+      description: 'A pairing by image: 174 Foundation, the lowest tone, for the body’s own foundation, the feet, in long GUT sessions.'
     },
     // ─── DIGESTIVE ───
     gerd: {
@@ -259,7 +324,8 @@
       regime_priority: 'GUT',
       walk_affinity: ['Layer Ascent'],
       duration_tier: 'GUT',
-      description: 'GERD responds to Transmutation (417) for transforming digestive distress. Mid-GUT frequencies for the organ level. Pair with marshmallow root tea for physical coating support.'
+      tag: 'design',
+      description: '417 Transmutation leads, traditionally associated with change, with the middle tones of the GUT layer, the layer we pair with the body.'
     },
     // ─── BLADDER ───
     interstitial_cystitis: {
@@ -271,7 +337,8 @@
       regime_priority: 'GUT',
       walk_affinity: ['Layer Ascent'],
       duration_tier: 'GUT',
-      description: 'IC responds to GUT frequencies targeting the pelvic/organ region. Transmutation (417) for transforming inflammation patterns. Pair with marshmallow root cold infusion for physical mucilage support.'
+      tag: 'design',
+      description: 'GUT tones, the layer we pair with the body: 417 Transmutation leads, traditionally associated with change, with 396 Liberation and 528 Love Frequency.'
     },
     // ─── HORMONAL ───
     pcos: {
@@ -283,7 +350,8 @@
       regime_priority: 'GUT',
       walk_affinity: ['Layer Ascent', 'Pillar Walk'],
       duration_tier: 'HEART',
-      description: 'PCOS involves hormonal dysregulation affecting multiple systems. Connection (639) for system integration. Ascending through GUT to HEART for hormonal harmonization.'
+      tag: 'design',
+      description: 'PCOS touches many parts of the body and of life, so we pair it with 639 Connection, then the climb from GUT to SOURCE (2178 Hz) at the HEART’s centre.'
     },
     // ─── SLEEP ───
     insomnia: {
@@ -295,7 +363,8 @@
       regime_priority: 'GUT',
       walk_affinity: ['Layer Ascent'],
       duration_tier: 'GUT',
-      description: 'Insomnia: Foundation (174) at lowest pitch for deep body relaxation. Slow Layer Ascent through GUT only — stay in GUT regime, do not ascend to stimulating HEAD frequencies before sleep. Extended sessions (45-60 min) for full body wind-down.'
+      tag: 'design',
+      description: 'For winding down: 174 Foundation, the lowest tone, and a slow Layer Ascent that stays in GUT, with no climb to the bright HEAD tones before sleep. Longer sessions (45-60 min) for a full wind-down.'
     },
     // ─── TINNITUS ───
     tinnitus: {
@@ -307,7 +376,8 @@
       regime_priority: 'GUT',
       walk_affinity: ['Layer Ascent'],
       duration_tier: 'HEART',
-      description: 'Tinnitus: external frequency input can partially mask or retrain the auditory processing. Low-to-mid GUT frequencies at comfortable volume. Avoid HIGH frequencies that might aggravate. Do not use headphones if tinnitus is severe — speakers only, at moderate volume.'
+      tag: 'design',
+      description: 'Low and middle GUT tones at a comfortable volume; we skip the high tones. If your tinnitus is severe, use speakers at a moderate volume, not headphones. Stop if a tone makes the ringing louder.'
     },
   };
 
@@ -336,7 +406,7 @@
         duration: 'unlimited',
         dominantRegime: 'GUT',
         secondary: [],
-        note: 'Crisis mode: single grounding frequency, no complex patterns'
+        note: 'Crisis: crisis resources first, and one steady tone with no walk'
       };
     }
 
@@ -386,14 +456,14 @@
     if (constraints.availableTime < 20) {
       return {
         walk: 'single_frequency', steps: 1,
-        reason: 'Limited time. Single frequency focus for maximum impact in short session.',
+        reason: 'Little time: one tone, held, suits a short session.',
         duration: constraints.availableTime
       };
     }
     if (constraints.availableTime < 35) {
       return {
         walk: 'Layer Ascent', steps: 27,
-        reason: 'Short session. Layer Ascent provides complete regime coverage in minimum time.',
+        reason: 'A short session: Layer Ascent visits all three layers in the least time.',
         duration: Math.min(constraints.availableTime, recommendDuration(dominantRegime).optimal)
       };
     }
@@ -402,7 +472,7 @@
     if (constraints.experience === 'beginner') {
       return {
         walk: 'Layer Ascent', steps: 27,
-        reason: 'First-time or beginner user. Layer Ascent is the gentlest, most predictable walk. Linear progression builds familiarity with the frequency system.',
+        reason: 'New to the walks: Layer Ascent is the gentlest and most predictable. Its straight climb is a good way to get to know the 27 frequencies.',
         duration: recommendDuration(dominantRegime).min
       };
     }
@@ -411,7 +481,7 @@
     if (safety.bipolarType && state.mood === 'agitated') {
       return {
         walk: 'Layer Ascent', steps: 27,
-        reason: 'Bipolar agitation detected. Gentle predictable walk only. Avoid Vortex (disorienting) and HEAD-heavy walks. Ground in GUT.',
+        reason: 'Agitation, with bipolar disorder noted: a gentle, predictable walk in GUT only, with no Vortex (it can feel disorienting) and no HEAD tones.',
         duration: recommendDuration('GUT').optimal,
         restriction: 'GUT_regime_only'
       };
@@ -420,7 +490,7 @@
     if (primary === 'dissociation' || primary === 'autism') {
       return {
         walk: (primaryMap && primaryMap.walk_affinity[0]) || 'Layer Ascent', steps: 27,
-        reason: `${primary} benefits from predictable, non-disorienting patterns. Linear walk maintains orientation and safety.`,
+        reason: `With ${conditionLabel(primary)}, a predictable walk: one step after the next, so you always know where you are.`,
         duration: recommendDuration(dominantRegime).optimal
       };
     }
@@ -429,7 +499,7 @@
     if (state.energyLevel === 'depleted' || state.energyLevel === 'low') {
       return {
         walk: 'Layer Ascent', steps: 27,
-        reason: 'Low energy. Gentle walk that doesn\'t demand active engagement. Let the frequencies do the work.',
+        reason: 'Low energy: a gentle walk that asks nothing of you. Just listen.',
         duration: recommendDuration(dominantRegime).min
       };
     }
@@ -438,7 +508,7 @@
     if (secondary.length >= 2 && state.energyLevel === 'good' && constraints.availableTime >= 90) {
       return {
         walk: 'CABI', steps: 110,
-        reason: 'Multiple conditions with sufficient time and energy. CABI provides complete cube coverage (81 steps) followed by Ouroboros closure (29 steps). The full healing journey.',
+        reason: 'Several things on your mind, with the time and energy for a long session. CABI walks the whole cube (81 steps), then closes with the Ouroboros (29 steps): the full journey.',
         duration: recommendDuration('CABI').optimal
       };
     }
@@ -446,7 +516,7 @@
     if (userInput.intention === 'meditation' || userInput.intention === 'exploration') {
       return {
         walk: 'Ouroboros', steps: 29,
-        reason: 'Meditation/exploration intention. Ouroboros is the closed figure-8 — all 27 frequencies visited, crossing at SOURCE three times. The infinite loop for consciousness work.',
+        reason: 'For meditation or exploration: the Ouroboros is the closed figure-8, visiting all 27 frequencies and crossing SOURCE three times. The infinite loop, for consciousness work.',
         duration: recommendDuration('OUROBOROS').optimal
       };
     }
@@ -454,7 +524,7 @@
     if (['anxiety', 'ocd'].includes(primary) && constraints.experience !== 'beginner') {
       return {
         walk: 'Flying Star Vortex', steps: 27,
-        reason: 'Anxiety/OCD respond to the Vortex spiral pattern which disrupts recursive thought loops. The non-linear movement breaks the cycle.',
+        reason: 'The Vortex’s spiral never walks the same line twice. We chose it for anxious or looping thoughts, as a picture of stepping out of the loop.',
         duration: recommendDuration('VORTEX').optimal
       };
     }
@@ -462,7 +532,7 @@
     if (['ptsd', 'depression'].includes(primary) || userInput.intention === 'emotional_release') {
       return {
         walk: 'Pillar Walk', steps: 27,
-        reason: 'Emotional work benefits from vertical traversal — GUT (body sensation) → HEART (emotional processing) → HEAD (mental integration) at each position. Connects physical awareness to emotional release.',
+        reason: 'For emotional work: at each position the Pillar Walk climbs GUT (the body) → HEART (feeling) → HEAD (the mind), so every step joins the three.',
         duration: recommendDuration('HEART').optimal
       };
     }
@@ -470,7 +540,7 @@
     if (['chronic_pain', 'fnd', 'plantar_fasciitis'].includes(primary)) {
       return {
         walk: 'Layer Ascent', steps: 27,
-        reason: 'Physical conditions need sustained GUT exposure. Layer Ascent spends the most consecutive time in GUT regime before ascending. Long duration for dense tissue penetration.',
+        reason: 'For the body: Layer Ascent stays longest in the GUT layer before it climbs, and GUT sessions run longest.',
         duration: recommendDuration('GUT').optimal
       };
     }
@@ -478,7 +548,7 @@
     if (userInput.intention === 'complete_healing' && constraints.availableTime >= 60) {
       return {
         walk: 'CAB', steps: 81,
-        reason: 'Complete healing with available time. CAB covers the cube from three perspectives — Vortex (spiral), Ascent (linear), Pillar (vertical). Every angle addressed.',
+        reason: 'A complete session, with the time for it: CAB walks the cube three ways, Vortex (spiral), Ascent (linear) and Pillar (vertical).',
         duration: recommendDuration('FULL_ALIGNMENT').optimal
       };
     }
@@ -488,7 +558,7 @@
     return {
       walk: defaultWalk,
       steps: WALK_STEPS[defaultWalk] || 27,
-      reason: `Default walk for ${primary}: ${(primaryMap && primaryMap.description) || 'Standard progression.'}`,
+      reason: `The walk we pair with ${conditionLabel(primary)}. ${(primaryMap && primaryMap.description) || 'The standard walk.'}`,
       duration: recommendDuration(dominantRegime).optimal
     };
   }
@@ -500,36 +570,36 @@
     coherence_stall: {
       trigger: 'EEG coherence has not increased by at least 5 points in 10 minutes',
       actions: [
-        { priority: 1, action: 'shift_to_source', description: 'Switch to SOURCE (2178 Hz) for 5 minutes as a reset point. SOURCE is the universal center — if nothing else is working, return to center.' },
-        { priority: 2, action: 'change_walk', description: 'If current walk is Layer Ascent, switch to Vortex. If Vortex, switch to Pillar. Change the movement pattern — the brain may have habituated to the current sequence.' },
-        { priority: 3, action: 'reduce_regime', description: 'If in HEAD regime, drop to HEART. If in HEART, drop to GUT. The user may need more grounding before ascending. Dense tissue may not have caught up.' }
+        { priority: 1, action: 'shift_to_source', description: 'Switch to SOURCE (2178 Hz) for 5 minutes as a reset point. SOURCE is the centre of the cube: if nothing else is settling, return to the centre.' },
+        { priority: 2, action: 'change_walk', description: 'If the current walk is Layer Ascent, switch to Vortex. If Vortex, switch to Pillar. A new pattern may help after the brain gets used to the old one.' },
+        { priority: 3, action: 'reduce_regime', description: 'If in the HEAD layer, drop to HEART. If in HEART, drop to GUT. The listener may want more grounding before climbing.' }
       ]
     },
     coherence_drop: {
       trigger: 'EEG coherence drops more than 10 points from session peak',
       actions: [
-        { priority: 1, action: 'immediate_grounding', description: 'Immediately switch to Foundation (174 Hz). Lowest frequency, maximum grounding. Hold for 5 minutes. Something destabilized the user — return to the safest frequency.' },
-        { priority: 2, action: 'check_external', description: 'Flag for user: "Your coherence dropped — is something happening externally? (noise, interruption, discomfort)" The drop may not be frequency-related.' }
+        { priority: 1, action: 'immediate_grounding', description: 'Switch to Foundation (174 Hz), the lowest tone, and hold it for 5 minutes. Something changed; start again from the ground.' },
+        { priority: 2, action: 'check_external', description: 'Ask the listener: "Your coherence dropped — is something happening around you? (noise, an interruption, discomfort)" The drop may have nothing to do with the tones.' }
       ]
     },
     coherence_achieved: {
       trigger: 'EEG coherence exceeds target for 5 consecutive minutes',
       actions: [
-        { priority: 1, action: 'maintain', description: 'Target achieved. Continue current frequency and walk. Do not change what is working. The user has found their resonance.' },
-        { priority: 2, action: 'optional_ascend', description: 'If user is experienced and session time remains, offer: "Coherence is strong. Would you like to ascend to the next regime?" This deepens the session for advanced users.' }
+        { priority: 1, action: 'maintain', description: 'Target reached. Keep the current frequency and walk; don’t change what is working. The listener has found their resonance.' },
+        { priority: 2, action: 'optional_ascend', description: 'If the listener is experienced and time remains, offer: "Coherence is strong. Would you like to climb to the next layer?" This deepens the session for advanced listeners.' }
       ]
     },
     high_delta: {
       trigger: 'Delta power exceeds 40% of total power for 3+ minutes',
       actions: [
-        { priority: 1, action: 'check_intention', description: 'If intention is "sleep" — this is SUCCESS. The user is falling asleep. Reduce volume gradually. Let the session continue at low volume as they drift off.' },
-        { priority: 2, action: 'gentle_activation', description: 'If intention is NOT sleep — user may be dissociating or zoning out. Gently introduce a higher frequency (HEART range) for 2 minutes to re-engage, then return to prescribed frequency.' }
+        { priority: 1, action: 'check_intention', description: 'If the intention is "sleep", this is what we hoped for: the listener is falling asleep. Lower the volume gradually and let the session carry on quietly as they drift off.' },
+        { priority: 2, action: 'gentle_activation', description: 'If the intention is not sleep, the listener may be drifting or zoning out. Bring in a higher tone (HEART range) for 2 minutes to re-engage, then return to the session’s tone.' }
       ]
     },
     high_beta: {
       trigger: 'Beta power exceeds 35% for 5+ minutes and increasing',
       actions: [
-        { priority: 1, action: 'ground_immediately', description: 'The user is becoming agitated, not calm. Switch to Foundation (174 Hz) immediately. If bipolar, check for mania escalation. Reduce volume. Slow everything down.' }
+        { priority: 1, action: 'ground_immediately', description: 'Beta is climbing: the listener may be getting wound up rather than settling. Switch to Foundation (174 Hz), lower the volume and slow everything down. If they have mentioned bipolar disorder, check in gently and suggest pausing.' }
       ]
     },
   };
@@ -577,7 +647,7 @@
   }
 
   // ═══════════════════════════════════════════════════════════════
-  // LAYER 7: PRESCRIPTION ASSEMBLY
+  // LAYER 7: SESSION ASSEMBLY
   // ═══════════════════════════════════════════════════════════════
   function generatePrescription(userInput) {
     userInput = userInput || {};
@@ -597,8 +667,8 @@
         crisis: true,
         frequency: { hz: 528, regime: 'GUT', pos: 5, name: 'Love Frequency' },
         supportingFrequencies: [{ regime: 'GUT', pos: 1, hz: 174, name: 'Foundation' }],
-        walk: { name: 'single_frequency', steps: 1, reason: 'Crisis mode: single grounding frequency, no complex patterns.' },
-        duration: { recommended: null, minimum: null, actual: null, adequate: true, label: 'As long as needed', warning: null },
+        walk: { name: 'single_frequency', steps: 1, reason: 'One steady tone, with no walk.' },
+        duration: { recommended: null, minimum: null, actual: null, adequate: true, label: 'As long as you like', warning: null },
         coherenceTarget: { minimum: 0, optimal: 0, stretch: 0, athenaRequired: !!userInput.constraints.athenaConnected },
         trackFilter: { minimumCoherenceScore: 70, preferredRegime: 'GUT', requiredFrequency: 528, walkOrder: 'single_frequency' },
         safety: safety.warnings,
@@ -606,6 +676,8 @@
         conditions: { primary: 'crisis_grounding', secondary: [], dominantRegime: 'GUT', allConditions: userInput.conditions.active },
         adaptation: userInput.constraints.athenaConnected ? ADAPTATION_RULES : null,
         historyContext: null,
+        crisisResources: CRISIS_RESOURCES,
+        practiceNote: PRACTICE_NOTE,
       };
       prescription.explanation = generateExplanation(prescription, userInput);
       return prescription;
@@ -614,21 +686,22 @@
     // ─── STEP 3: GET PRIMARY FREQUENCY ───
     const primaryCondition = CONDITION_MAP[priority.primary];
     if (!primaryCondition) {
-      // Unknown / empty conditions — default to a safe grounding protocol
+      // Unknown / empty conditions — default to a gentle grounding session
       const dr = priority.dominantRegime || 'GUT';
       const proto = recommendDuration(dr);
       const actual = Math.min(userInput.constraints.availableTime || proto.optimal, proto.optimal);
       const fallback = {
         frequency: { hz: 528, regime: 'GUT', pos: 5, name: 'Love Frequency' },
         supportingFrequencies: [{ regime: 'GUT', pos: 1, hz: 174, name: 'Foundation' }],
-        walk: { name: 'Layer Ascent', steps: 27, reason: 'No specific condition supplied. Standard grounding progression.' },
-        duration: { recommended: proto.optimal, minimum: proto.min, actual, adequate: actual >= proto.min, label: proto.label, warning: null },
+        walk: { name: 'Layer Ascent', steps: 27, reason: 'Nothing specific shared: the standard grounding walk.' },
+        duration: { recommended: proto.optimal, minimum: proto.min, actual, adequate: actual >= proto.min, label: durationLabel(proto), warning: null },
         coherenceTarget: { minimum: 50, optimal: 70, stretch: 85, athenaRequired: !!userInput.constraints.athenaConnected },
         trackFilter: { minimumCoherenceScore: 70, preferredRegime: dr, requiredFrequency: 528, walkOrder: 'Layer Ascent' },
         safety: safety.warnings, contraindicated: safety.contraindicated,
         conditions: { primary: priority.primary, secondary: priority.secondary, dominantRegime: dr, allConditions: userInput.conditions.active },
         adaptation: userInput.constraints.athenaConnected ? ADAPTATION_RULES : null,
         historyContext: null,
+        practiceNote: PRACTICE_NOTE,
       };
       fallback.explanation = generateExplanation(fallback, userInput);
       return fallback;
@@ -643,7 +716,7 @@
       );
       if (effectiveMatch) {
         primaryFrequency.alternative = effectiveMatch;
-        primaryFrequency.alternativeReason = 'This frequency has been effective in your previous sessions.';
+        primaryFrequency.alternativeReason = 'Your earlier sessions went well with this frequency.';
       }
     }
 
@@ -679,7 +752,7 @@
       walkOrder: walk.walk,
     };
 
-    // ─── STEP 8: ASSEMBLE PRESCRIPTION ───
+    // ─── STEP 8: ASSEMBLE THE SESSION ───
     const prescription = {
       frequency: primaryFrequency,
       supportingFrequencies: primaryCondition.secondary,
@@ -689,9 +762,9 @@
         minimum: durationProtocol.min,
         actual: actualDuration,
         adequate: durationAdequate,
-        label: durationProtocol.label,
+        label: durationLabel(durationProtocol),
         warning: !durationAdequate ?
-          `Session is ${actualDuration} min but ${durationProtocol.min} min minimum recommended for ${priority.dominantRegime} regime. Shorter sessions may not allow dense tissue to fully respond.` : null,
+          `This session is ${actualDuration} min; we suggest at least ${durationProtocol.min} min for it.` : null,
       },
       coherenceTarget,
       trackFilter,
@@ -710,6 +783,7 @@
         bestWalk: hist.bestWalk,
         improving: hist.averageCoherence > 60,
       } : null,
+      practiceNote: PRACTICE_NOTE,
     };
 
     // ─── STEP 9: NATURAL LANGUAGE EXPLANATION ───
@@ -726,18 +800,32 @@
     const state = userInput.state || {};
     let explanation = '';
 
+    // Crisis: the help comes first, the tone second.
+    if (p.crisis) {
+      explanation += `${CRISIS_RESOURCES}\n\n`;
+      explanation += `If it helps while you reach out, one steady tone is here: ${p.frequency.hz} Hz (${p.frequency.name}), for as long as you like. `;
+      explanation += `Breathe slowly. You don’t have to do anything else.`;
+      // Nothing else: no walk, no herbs, no other notes (they stay in p.safety for the caller).
+      return explanation;
+    }
+
     // Opening
-    explanation += `Based on your current state — ${state.mood || 'neutral'} mood, `;
-    explanation += `${state.energyLevel || 'moderate'} energy, ${p.conditions.primary} as your primary concern — `;
-    explanation += `here is your healing protocol:\n\n`;
+    const mood = state.mood || 'neutral';
+    const energy = state.energyLevel || 'moderate';
+    if (p.conditions.primary) {
+      explanation += `Based on what you shared — ${mood} mood, ${energy} energy, with ${conditionLabel(p.conditions.primary)} on your mind — `;
+    } else {
+      explanation += `Based on what you shared — ${mood} mood and ${energy} energy — `;
+    }
+    explanation += `here is a session to try:\n\n`;
 
     // Frequency
-    explanation += `**Primary Frequency:** ${p.frequency.hz} Hz (${p.frequency.name}). `;
+    explanation += `**Primary frequency:** ${p.frequency.hz} Hz (${p.frequency.name}). `;
     explanation += `${(CONDITION_MAP[p.conditions.primary] && CONDITION_MAP[p.conditions.primary].description) || ''}\n\n`;
 
     // Walk
     if (p.walk.name === 'single_frequency') {
-      explanation += `**Approach:** Single frequency focus. No walk — just ${p.frequency.hz} Hz sustained. `;
+      explanation += `**Approach:** One tone. No walk — just ${p.frequency.hz} Hz, held. `;
       explanation += `${p.walk.reason}\n\n`;
     } else {
       explanation += `**Walk:** ${p.walk.name} (${p.walk.steps} steps). `;
@@ -749,69 +837,82 @@
       explanation += `**Duration:** ${p.duration.actual} minutes. `;
       explanation += `${p.duration.label}. `;
       if (p.duration.warning) explanation += `⚠️ ${p.duration.warning} `;
-      if (p.duration.adequate) explanation += `This meets the recommended duration for ${p.conditions.dominantRegime} regime work.`;
-      explanation += `\n\n`;
+      if (p.duration.adequate) explanation += `That meets the suggested length. `;
+      explanation += `${DURATION_NOTE}\n\n`;
     }
 
     // Coherence target
     if (p.coherenceTarget.athenaRequired) {
-      explanation += `**Coherence Target:** Aim for ${p.coherenceTarget.optimal}% coherence on your Athena headband. `;
-      explanation += `If coherence doesn't begin rising within the first 10 minutes, the system will suggest adjustments. `;
-      explanation += `When coherence holds above ${p.coherenceTarget.optimal}% for 5 minutes, the session has achieved its primary goal.\n\n`;
+      explanation += `**Coherence target:** Aim for ${p.coherenceTarget.optimal}% coherence on your Athena headband. `;
+      explanation += `If coherence doesn't begin rising within the first 10 minutes, the app will suggest changes. `;
+      explanation += `When coherence holds above ${p.coherenceTarget.optimal}% for 5 minutes, you’ve reached the session’s target.\n\n`;
     }
 
     // Safety
     if (p.safety && p.safety.length > 0) {
-      explanation += `**Safety Notes:**\n`;
+      explanation += `**Safety notes:**\n`;
       for (const warning of p.safety) explanation += `⚠️ ${warning.message}\n`;
       explanation += '\n';
     }
 
     // History
     if (p.historyContext && p.historyContext.sessionsCompleted > 5) {
-      explanation += `**Your History:** Over ${p.historyContext.sessionsCompleted} sessions, your average coherence is ${p.historyContext.averageCoherence}%. `;
+      explanation += `**Your history:** Over ${p.historyContext.sessionsCompleted} sessions, your average coherence is ${p.historyContext.averageCoherence}%. `;
       if (p.historyContext.bestWalk) explanation += `Your strongest walk has been ${p.historyContext.bestWalk}. `;
-      if (p.historyContext.improving) explanation += `Your trend is improving — keep going.`;
+      if (p.historyContext.improving) explanation += `Your average is above 60% — keep going.`;
       explanation += '\n\n';
     }
 
-    // Herbal pairing
+    // Herbal tradition
     const herbalPairings = getHerbalPairing(p.conditions.primary);
-    if (herbalPairings) explanation += `**Herbal Pairing:** ${herbalPairings}\n\n`;
+    if (herbalPairings) explanation += `**Herbal tradition:** ${herbalPairings} ${HERB_CAUTION}\n\n`;
+
+    // The Guide's rule
+    explanation += `${herbalPairings ? TAGS_NOTE_HERBS : TAGS_NOTE} ${PRACTICE_NOTE}\n\n`;
 
     // Closing
     explanation += `Find a comfortable position. Close your eyes if you wish. `;
-    explanation += `Let the frequencies do the work. Your only job is to be present.`;
+    explanation += `Just listen; your only job is to be present.`;
 
     return explanation;
   }
 
+  // Herbal lines are tradition (tag 'tradition'), in the Guide's form.
+  const HERBAL_TAG = 'tradition';
   function getHerbalPairing(condition) {
     const PAIRINGS = {
-      anxiety: 'Brew lemon balm + passionflower tea before or during the session for GABA support.',
-      insomnia: 'Brew passionflower + valerian + hops tea 30 minutes before the session. Add honey.',
-      chronic_pain: 'Drink tart cherry juice (4-8 oz) before the session for natural COX-2 inhibition.',
-      gerd: 'Sip marshmallow root cold infusion during the session for protective mucilage coating.',
-      interstitial_cystitis: 'Sip marshmallow root cold infusion throughout the day. Add nettle tea.',
-      depression: 'Brew tulsi (holy basil) tea before the session. Adaptogenic mood support.',
-      migraines: 'Apply diluted peppermint oil to temples. Brew ginger tea for circulation.',
-      ptsd: 'Brew tulsi + lemon balm tea. Hold a sprig of rosemary — the scent grounds awareness.',
-      dissociation: 'Hold fresh rosemary. The strong scent anchors awareness in the present moment.',
-      ocd: 'Brew lemon balm tea. The GABA support can help soften recursive loops.',
-      fnd: 'Brew chamomile + lemon balm blend. Calming without stimulation.',
-      tbi: 'Eat a handful of blueberries and walnuts before the session. Neuroprotective fuel.',
-      pcos: 'Brew nettle + ashwagandha tea. Hormonal support and thyroid balance.',
+      anxiety: 'Lemon balm and passionflower tea, before or during the session, traditionally associated with calm.',
+      insomnia: 'Passionflower, valerian and hops tea with honey, 30 minutes before the session, a traditional bedtime brew.',
+      chronic_pain: 'Tart cherry juice (4-8 oz) before the session, traditionally associated with easing aches.',
+      gerd: 'Marshmallow root cold infusion, sipped during the session, traditionally associated with soothing the stomach.',
+      interstitial_cystitis: 'Marshmallow root cold infusion through the day, with nettle tea, traditionally associated with soothing.',
+      depression: 'Tulsi (holy basil) tea before the session, traditionally associated with lifting the spirits in Ayurveda.',
+      migraines: 'Diluted peppermint oil on the temples and ginger tea, traditionally associated with easing headaches.',
+      ptsd: 'Tulsi and lemon balm tea, traditionally associated with calm, and a sprig of rosemary to hold: its strong scent is a simple way to notice the present moment.',
+      dissociation: 'Hold fresh rosemary: its strong scent is a simple way to notice the present moment.',
+      ocd: 'Lemon balm tea, traditionally associated with calm.',
+      fnd: 'A chamomile and lemon balm blend, traditionally associated with calm, without caffeine.',
+      tbi: 'A handful of blueberries and walnuts before the session, a simple snack to start with.',
+      pcos: 'Nettle and ashwagandha tea, traditionally associated with balance in Ayurveda.',
     };
     return PAIRINGS[condition] || null;
   }
 
   // ─── SELF TEST ───
+  // The words a session must never use (the Guide's rule), after its one negation, the practice note.
+  const CLAIM_WORDS = /\b(heal(s|ed|ers?|ing)?|cur(e|es|ed|ing)|repair\w*|treat\w*|therap\w*|prescri\w*|protocol|dose\w*|tissue\w*|neuroprotect\w*|gaba|cox-2|inflammation|hormon\w*|thyroid|mucilage|retrain\w*|diagnos\w*|detected|safest|effective|pineal|dna|detox\w*|immun\w*|miracle\w*|cellular)\b/i;
+  function claimWordsIn(text) {
+    const m = String(text || '').split(PRACTICE_NOTE).join(' ').match(CLAIM_WORDS);
+    return m ? m[0] : null;
+  }
+
   function selfTest() {
     const results = [];
     const check = (name, cond) => { results.push({ name, pass: !!cond }); };
 
-    // Every condition produces a complete prescription
+    // Every condition produces a complete session, in the Guide's words
     let allOk = true;
+    let wordsOk = true;
     Object.keys(CONDITION_MAP).forEach(cond => {
       const rx = generatePrescription({
         conditions: { active: [cond], primary: cond, severity: 6 },
@@ -819,16 +920,19 @@
         constraints: { availableTime: 45, athenaConnected: false, experience: 'intermediate' },
       });
       if (!rx || !rx.frequency || !rx.walk || !rx.duration || !rx.explanation) allOk = false;
+      if (claimWordsIn(rx.explanation) || !rx.explanation.includes(PRACTICE_NOTE)) wordsOk = false;
     });
-    check('all CONDITION_MAP entries produce complete prescriptions', allOk);
+    check('all CONDITION_MAP entries produce complete sessions', allOk);
+    check('every session is offered as practice, with no treatment words', wordsOk);
 
     // Safety: Von Willebrand fires
     const vw = generatePrescription({ conditions: { active: ['anxiety'] }, state: {}, constraints: { availableTime: 45 }, safety: { vonWillebrand: true } });
     check('von willebrand warning fires', vw.safety.some(w => w.type === 'von_willebrand'));
 
-    // Crisis short-circuits without crashing
+    // Crisis short-circuits without crashing, and leads with the help
     const crisis = generatePrescription({ conditions: { active: ['ptsd'] }, state: { mode: 'crisis' }, constraints: { availableTime: 30 } });
-    check('crisis mode returns grounding prescription', crisis.crisis === true && crisis.frequency.hz === 528);
+    check('crisis mode returns one steady tone', crisis.crisis === true && crisis.frequency.hz === 528);
+    check('crisis explanation leads with crisis resources', crisis.explanation.indexOf(CRISIS_RESOURCES) === 0 && /988/.test(crisis.explanation));
 
     // Walk: anxiety + intermediate -> Vortex
     const anx = generatePrescription({ conditions: { active: ['anxiety'], primary: 'anxiety' }, state: { energyLevel: 'good', mood: 'anxious' }, constraints: { availableTime: 45, experience: 'intermediate' } });
@@ -854,10 +958,19 @@
     selectWalk,
     evaluateAdaptation,
     getHerbalPairing,
+    conditionLabel,
+    claimWordsIn,
     selfTest,
     CONDITION_MAP,
+    CONDITION_LABELS,
     ADAPTATION_RULES,
     URGENCY_SCORES,
+    DURATION_LABELS,
+    DURATION_NOTE,
+    PRACTICE_NOTE,
+    CRISIS_RESOURCES,
+    HERB_CAUTION,
+    HERBAL_TAG,
   };
 
   global.PrescriptionEngine = API;

@@ -7,10 +7,10 @@
  * supporting frequencies, walk pattern, duration, coherence target, real-time
  * adaptation rules, safety notes, and a plain-language explanation.
  *
- * The words follow the Aetheria Guide: "We don't say a sound heals, cures,
- * repairs DNA or activates the pineal gland. Where a tradition teaches that,
- * we write 'Traditionally associated with …' and tag it Tradition. Nothing in
- * Aetheria is a treatment; for a health concern, see a qualified professional."
+ * The words follow the Aetheria Guide: we don't say a sound heals or cures.
+ * Where a tradition teaches that, we write 'Traditionally associated with …'
+ * and tag it Tradition. Nothing in Aetheria is a treatment; for a health
+ * concern, see a qualified professional.
  * So a session is offered as practice and intention. The tone and walk
  * pairings carry the tag 'design' (Design choice), the herbal lines 'tradition'.
  * The code names (PrescriptionEngine, generatePrescription, CONDITION_MAP and

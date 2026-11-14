@@ -4,7 +4,7 @@
  * v98 rewrote the engine's words, not its choices. What this pins down:
  *   1. the choices are the v97 engine's, to the byte, over a grid of 77,760 inputs
  *      (every frequency, walk, step count, duration, target, flag and filter; only the words changed)
- *   2. no word the Guide rules out ("We don't say a sound heals, cures, repairs DNA…") in anything it says
+ *   2. no word the Guide rules out ("We don't say a sound heals, cures…") in anything it says
  *   3. every session says it is practice, not treatment, and a crisis leads with crisis resources
  *   4. the codex's names (4920 is Expressive Truth, decision 3 A) and the tags (design, tradition)
  *   5. Sophia's tool description and prompt section say the same

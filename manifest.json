@@ -1,7 +1,7 @@
 {
   "name": "Sophia - Aetheria Oracle Shaman",
   "short_name": "Sophia Oracle",
-  "description": "Tarot, numerology, I Ching, palmistry, EEG brainwave analysis, and Aetheria frequency healing guidance.",
+  "description": "Tarot, numerology, I Ching, palmistry, EEG brainwave analysis, and Aetheria harmonic frequency guidance.",
   "start_url": "./index.html",
   "scope": ".",
   "display": "standalone",

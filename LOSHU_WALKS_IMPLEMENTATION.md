@@ -83,7 +83,7 @@ const FLYING_STAR_ORDER = [5, 6, 7, 8, 9, 1, 2, 3, 4];
 const WALK_C = [
   // GUT layer (Flying Star): starts at 528 (Transformation/Center)
   528, 639, 741, 852, 963, 174, 285, 396, 417,
-  // HEART layer (Flying Star): starts at 2178 (Compassion/Center)
+  // HEART layer (Flying Star): starts at 2178 (Source/Center)
   2178, 2421, 2664, 2907, 3150, 1206, 1449, 1692, 1935,
   // HEAD layer (Flying Star): starts at 4920 (Expressive Truth/Center)
   4920, 5274, 5628, 5982, 6336, 3504, 3858, 4212, 4566

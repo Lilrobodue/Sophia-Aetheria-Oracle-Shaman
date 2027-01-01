@@ -6,48 +6,75 @@
 <title>Biological Frequency Transduction Solver · Aetheria Coherence Lab</title>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#060610;--panel:#0c0c1a;--border:#1a1a2e;--gold:#d4a54a;--goldDim:#8a6c2f;--gut:#ff6b6b;--heart:#64ffc8;--head:#7b68ee;--text:#e0dcd0;--dim:#555;--mono:'JetBrains Mono',monospace;--disp:'Cormorant Garamond',serif}
+:root{--bg:#060610;--panel:#0c0c1a;--border:#34344c;--gold:#d4a54a;--goldDim:#c9a661;--gut:#ff6b6b;--heart:#64ffc8;--head:#a093f7;--text:#e0dcd0;--dim:#a8a4b8;--mono:'JetBrains Mono',monospace;--disp:'Cormorant Garamond',serif}
 *{margin:0;padding:0;box-sizing:border-box}
-body{background:var(--bg);color:var(--text);font-family:var(--mono);font-size:12px;min-height:100vh}
-.hdr{text-align:center;padding:14px;border-bottom:1px solid var(--border)}
-.hdr h1{font-family:var(--disp);font-size:1.4rem;font-weight:600;color:var(--gold);letter-spacing:2px}
-.hdr .sub{font-size:.5rem;color:var(--dim);margin-top:3px;letter-spacing:1px}
-.main{max-width:900px;margin:0 auto;padding:16px}
-.section{background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:14px;margin-bottom:12px}
-.section-title{font-family:var(--disp);font-size:1rem;color:var(--gold);margin-bottom:10px;font-weight:600}
-.freq-grid{display:grid;grid-template-columns:repeat(9,1fr);gap:4px;margin:8px 0}
-.freq-btn{padding:6px 2px;border:1px solid var(--border);border-radius:3px;background:var(--bg);color:var(--dim);font-size:.5rem;font-family:var(--mono);cursor:pointer;text-align:center;transition:all .2s}
+html{color-scheme:dark;scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:15px;line-height:1.5;min-height:100vh;overflow-wrap:break-word}
+:focus-visible{outline:3px solid #f0d08a;outline-offset:2px}
+.hdr{text-align:center;padding:16px 14px;border-bottom:1px solid var(--border)}
+.hdr h1{font-family:var(--disp);font-size:clamp(1.3rem,4.5vw,1.8rem);line-height:1.25;font-weight:600;color:var(--gold);letter-spacing:1px}
+.hdr .sub{font-size:.84rem;color:var(--dim);margin-top:6px}
+.hdr .plain{max-width:640px;margin:10px auto 0;font-size:1rem}
+.main{max-width:1100px;margin:0 auto;padding:16px}
+.section{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:16px;margin-bottom:14px}
+.section-title{font-family:var(--disp);font-size:1.3rem;color:var(--gold);margin-bottom:10px;font-weight:600}
+.freq-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:6px;margin:8px 0}
+.mode-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.freq-btn{min-height:52px;padding:6px 2px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:#cfcbdc;font-size:1rem;line-height:1.3;font-family:inherit;cursor:pointer;text-align:center;transition:border-color .2s,background .2s}
+.freq-btn span,.freq-btn small{display:block;font-size:.84rem;color:var(--dim)}
+.freq-btn .ico{font-size:1.3rem;color:inherit}
 .freq-btn:hover{border-color:var(--gold);color:var(--gold)}
-.freq-btn.active{border-color:var(--gold);color:var(--gold);background:rgba(212,165,74,.1)}
-.freq-btn.gut{border-color:rgba(255,107,107,.2)}.freq-btn.gut.active{border-color:var(--gut);color:var(--gut);background:rgba(255,107,107,.1)}
-.freq-btn.heart{border-color:rgba(100,255,200,.2)}.freq-btn.heart.active{border-color:var(--heart);color:var(--heart);background:rgba(100,255,200,.1)}
-.freq-btn.head{border-color:rgba(123,104,238,.2)}.freq-btn.head.active{border-color:var(--head);color:var(--head);background:rgba(123,104,238,.1)}
-.regime-label{font-size:.5rem;color:var(--dim);margin:6px 0 4px;text-transform:uppercase;letter-spacing:1px}
-.custom-freq{display:flex;gap:8px;align-items:center;margin-top:8px}
-.custom-freq input{background:var(--bg);border:1px solid var(--border);color:var(--text);padding:6px 10px;border-radius:3px;font-family:var(--mono);font-size:.7rem;width:120px}
-.custom-freq button{background:rgba(212,165,74,.15);border:1px solid var(--gold);color:var(--gold);padding:6px 14px;border-radius:3px;font-family:var(--mono);font-size:.6rem;cursor:pointer}
-canvas{border-radius:4px;display:block;margin:0 auto}
+.freq-btn.active{border-color:var(--gold);color:var(--gold);background:rgba(212,165,74,.16);box-shadow:inset 0 0 0 1px currentColor}
+.freq-btn.active span,.freq-btn.active small{color:inherit}
+.freq-btn.gut{border-color:rgba(255,107,107,.35)}.freq-btn.gut.active{border-color:var(--gut);color:var(--gut);background:rgba(255,107,107,.12)}
+.freq-btn.heart{border-color:rgba(100,255,200,.35)}.freq-btn.heart.active{border-color:var(--heart);color:var(--heart);background:rgba(100,255,200,.12)}
+.freq-btn.head{border-color:rgba(123,104,238,.45)}.freq-btn.head.active{border-color:var(--head);color:var(--head);background:rgba(123,104,238,.16)}
+.regime-label{font-size:.84rem;color:var(--dim);margin:12px 0 4px;letter-spacing:.5px}
+.quick{margin-top:12px;padding:10px 14px;background:var(--bg);border:1px solid var(--border);border-radius:6px;font-size:1rem}
+.quick a{display:inline-flex;align-items:center;min-height:40px;color:var(--gold);margin-left:6px;text-underline-offset:3px}
+.custom-freq{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.custom-freq input{background:var(--bg);border:1px solid #6b6880;color:var(--text);padding:8px 12px;min-height:44px;border-radius:6px;font-family:inherit;font-size:16px;width:130px}
+.act{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:8px 16px;border:1px solid var(--border);border-radius:6px;background:rgba(255,255,255,.05);color:var(--text);font-family:inherit;font-size:.94rem;line-height:1.3;cursor:pointer;position:relative}
+.act:hover{border-color:currentColor}
+.act.gold{background:rgba(212,165,74,.15);border-color:var(--gold);color:var(--gold)}
+.act.green{background:rgba(100,255,200,.08);border-color:rgba(100,255,200,.4);color:#c9fbe9}
+.act.violet{background:rgba(123,104,238,.12);border-color:rgba(123,104,238,.6);color:#d6cfff}
+.act input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}   /* there for the keyboard too */
+.act:focus-within{outline:3px solid #f0d08a;outline-offset:2px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.row+.row{margin-top:10px}
+.tick{display:flex;align-items:center;gap:8px;min-height:40px;font-size:.94rem;cursor:pointer}
+.tick input{width:20px;height:20px;flex:0 0 20px;accent-color:#7b68ee}
+input[type=range]{-webkit-appearance:none;appearance:none;height:40px;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:rgba(255,255,255,.3)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-9px;border-radius:50%;border:3px solid var(--panel);background:var(--gold)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:rgba(255,255,255,.3)}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;border:3px solid var(--panel);background:var(--gold)}
+canvas{border-radius:4px;display:block;width:100%}
+#resCanvas{height:300px}#subCanvas{height:320px}
 .pathway{display:grid;grid-template-columns:1fr;gap:2px;margin:8px 0}
-.pw-step{display:flex;align-items:center;gap:10px;padding:6px 10px;background:var(--bg);border-radius:3px;font-size:.55rem}
-.pw-step .num{min-width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.5rem;font-weight:bold}
-.pw-arrow{text-align:center;color:var(--dim);font-size:.7rem;padding:1px}
+.pw-step{display:flex;align-items:flex-start;gap:12px;padding:10px 12px;background:var(--bg);border-radius:6px;font-size:1rem}
+.pw-step .num{flex:0 0 28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.9rem;font-weight:bold}
+.pw-arrow{text-align:center;color:var(--dim);font-size:1rem;line-height:1.2}
 .results{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
-.result-card{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:12px}
-.result-card .label{font-size:.5rem;color:var(--dim);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px}
-.result-card .value{font-family:var(--disp);font-size:1.4rem;font-weight:600}
-.sub-table{font-size:.52rem;margin:8px 0}
-.sub-table td{padding:3px 6px;border-bottom:1px solid #111}
-.sub-table th{padding:3px 6px;color:var(--dim);text-align:left;border-bottom:1px solid var(--border);font-weight:500}
+.result-card{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:14px;min-width:0}
+.result-card .label{font-size:.84rem;color:var(--dim);letter-spacing:.5px;margin-bottom:4px}
+.result-card .value{font-family:var(--disp);font-size:1.6rem;font-weight:600;line-height:1.25}
+.sub-table{font-size:.94rem;margin:8px 0;border-collapse:collapse}
+.sub-table td{padding:6px;border-bottom:1px solid #23233a}
+.sub-table th{padding:6px;color:var(--dim);text-align:left;border-bottom:1px solid var(--border);font-weight:500;font-size:.84rem}
 .eeg-bar{height:6px;border-radius:3px;margin:2px 0;transition:width .3s}
-.note{font-size:.48rem;color:var(--dim);margin-top:8px;line-height:1.6}
-.credit{text-align:center;font-size:.5rem;color:var(--goldDim);padding:12px;border-top:1px solid var(--border);margin-top:16px}
-@media(max-width:600px){.freq-grid{grid-template-columns:repeat(3,1fr)}.results{grid-template-columns:1fr}}
+.note{font-size:.94rem;color:#c3c0d0;margin-top:10px;line-height:1.6}
+.credit{text-align:center;font-size:.84rem;color:var(--goldDim);padding:14px;border-top:1px solid var(--border);margin-top:16px}
+@media(max-width:600px){.main{padding:10px}.section{padding:12px}.results{grid-template-columns:1fr}.result-card{padding:12px}.bar-col{display:none}.sub-table td,.sub-table th{padding:6px 3px;font-size:.8rem!important;overflow-wrap:normal}.mode-grid{grid-template-columns:1fr 1fr}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
 <div class="hdr">
   <h1>BIOLOGICAL FREQUENCY TRANSDUCTION SOLVER</h1>
   <div class="sub">ACOUSTIC INPUT → BODY RESONANCE → MECHANOTRANSDUCTION → SUBHARMONIC CASCADE → EEG PREDICTION</div>
+  <p class="plain">Pick a tone and how you hear it. This page predicts which brainwave band might answer. It is a hypothesis to test, not a measurement.</p>
 </div>
 
 <div class="main">
@@ -61,76 +88,77 @@ canvas{border-radius:4px;display:block;margin:0 auto}
     <div class="regime-label" style="color:var(--head)">HEAD REGIME (3504–6336 Hz)</div>
     <div class="freq-grid" id="headGrid"></div>
     <div class="custom-freq">
-      <span style="color:var(--dim);font-size:.55rem">Custom:</span>
-      <input type="number" id="customFreq" placeholder="Hz" min="20" max="20000">
-      <button onclick="analyze(+document.getElementById('customFreq').value)">ANALYZE</button>
+      <label for="customFreq">Another tone:</label>
+      <input type="number" id="customFreq" inputmode="decimal" onkeydown="if(event.key==='Enter')analyze(+this.value)" placeholder="Hz" min="20" max="20000">
+      <button class="act gold" onclick="analyze(+document.getElementById('customFreq').value)">Analyze</button>
     </div>
+    <div class="quick" id="quick" role="status" aria-live="polite"></div>
   </div>
 
   <!-- DELIVERY MODE -->
   <div class="section">
     <div class="section-title">Delivery Mode</div>
-    <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px" id="modeGrid">
-      <button class="freq-btn" data-mode="headphones" onclick="setMode('headphones')" style="padding:8px 4px">
-        <div style="font-size:.7rem">🎧</div><div style="font-size:.45rem;margin-top:2px">Headphones</div>
-        <div style="font-size:.4rem;color:var(--dim)">Ear only</div>
+    <div class="mode-grid" id="modeGrid">
+      <button class="freq-btn" data-mode="headphones" onclick="setMode('headphones')">
+        <div class="ico">🎧</div><div>Headphones</div>
+        <small>Ear only</small>
       </button>
-      <button class="freq-btn" data-mode="bone" onclick="setMode('bone')" style="padding:8px 4px">
-        <div style="font-size:.7rem">🦴</div><div style="font-size:.45rem;margin-top:2px">Bone Cond.</div>
-        <div style="font-size:.4rem;color:var(--dim)">Ear + Skull</div>
+      <button class="freq-btn" data-mode="bone" onclick="setMode('bone')">
+        <div class="ico">🦴</div><div>Bone conduction</div>
+        <small>Ear + Skull</small>
       </button>
-      <button class="freq-btn" data-mode="nearfield" onclick="setMode('nearfield')" style="padding:8px 4px">
-        <div style="font-size:.7rem">🔈</div><div style="font-size:.45rem;margin-top:2px">Near-field</div>
-        <div style="font-size:.4rem;color:var(--dim)">+ Partial chest</div>
+      <button class="freq-btn" data-mode="nearfield" onclick="setMode('nearfield')">
+        <div class="ico">🔈</div><div>Near-field</div>
+        <small>+ Partial chest</small>
       </button>
-      <button class="freq-btn active" data-mode="fullrange" onclick="setMode('fullrange')" style="padding:8px 4px">
-        <div style="font-size:.7rem">🔊</div><div style="font-size:.45rem;margin-top:2px">Full Speakers</div>
-        <div style="font-size:.4rem;color:var(--dim)">All 5 pathways</div>
+      <button class="freq-btn active" data-mode="fullrange" onclick="setMode('fullrange')">
+        <div class="ico">🔊</div><div>Full Speakers</div>
+        <small>All 5 pathways</small>
       </button>
-      <button class="freq-btn" data-mode="subbass" onclick="setMode('subbass')" style="padding:8px 4px">
-        <div style="font-size:.7rem">〰️</div><div style="font-size:.45rem;margin-top:2px">CABI Sub-bass</div>
-        <div style="font-size:.4rem;color:var(--dim)">Visceral + Skeletal</div>
+      <button class="freq-btn" data-mode="subbass" onclick="setMode('subbass')">
+        <div class="ico">〰️</div><div>CABI Sub-bass</div>
+        <small>Visceral + Skeletal</small>
       </button>
     </div>
-    <div style="font-size:.48rem;color:var(--dim);margin-top:8px" id="modeDesc">
+    <div class="note" id="modeDesc">
       All 5 pathways active: air conduction + bone conduction + chest compression + visceral coupling + skeletal waveguide. Concert-level engagement.
     </div>
     <!-- OHC infrasound sensitivity (Jurado & Marquardt 2026). Experimental; affects CABI sub-bass. -->
     <div style="margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <label for="ohcSlider" style="font-size:.5rem;color:var(--gold)" title="Outer-hair-cell infrasound sensitivity. Population range 0.3–1.5; 1.0 = median. Experimental — to be auto-calibrated from Sophia CABI data.">
+      <label for="ohcSlider" style="color:var(--gold)" title="Outer-hair-cell infrasound sensitivity. Population range 0.3–1.5; 1.0 = median. Experimental — to be auto-calibrated from Sophia CABI data.">
         ⚡ OHC sensitivity: <span id="ohcVal">1.0</span>
       </label>
       <input type="range" id="ohcSlider" min="0.3" max="1.5" step="0.1" value="1.0" oninput="setOHCSensitivity(this.value)" style="flex:1;min-width:120px">
-      <span style="font-size:.42rem;color:var(--dim)">experimental · affects CABI sub-bass only</span>
+      <span style="font-size:.9rem;color:var(--dim)">experimental · affects CABI sub-bass only</span>
     </div>
   </div>
 
   <!-- SOPHIA DATA IMPORT -->
   <div class="section">
     <div class="section-title" style="color:var(--heart)">Sophia Session Data (Optional)</div>
-    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-      <label style="font-size:.55rem;color:var(--dim);cursor:pointer;background:rgba(100,255,200,.08);border:1px solid rgba(100,255,200,.2);padding:6px 14px;border-radius:3px">
+    <div class="row">
+      <label class="act green">
         📂 Load Sophia CSV
-        <input type="file" id="sophiaFile" accept=".csv" style="display:none" onchange="loadSophiaData(this)">
+        <input type="file" id="sophiaFile" accept=".csv" onchange="loadSophiaData(this)">
       </label>
-      <span style="font-size:.5rem;color:var(--dim)" id="sophiaStatus">No data loaded — predictions only</span>
-      <button style="font-size:.5rem;color:var(--dim);background:none;border:1px solid var(--border);padding:4px 10px;border-radius:3px;cursor:pointer;display:none" id="clearSophia" onclick="clearSophiaData()">✕ Clear</button>
-      <button style="font-size:.5rem;color:var(--gold);background:rgba(212,165,74,.08);border:1px solid rgba(212,165,74,.3);padding:6px 14px;border-radius:3px;cursor:pointer;display:none" id="cabiWalkBtn" onclick="analyzeCABIWalk()">◈ ANALYZE CABI WALK</button>
+      <span style="color:var(--dim)" id="sophiaStatus">No data loaded — predictions only</span>
+      <button class="act" style="display:none" id="clearSophia" onclick="clearSophiaData()">✕ Clear</button>
+      <button class="act gold" style="display:none" id="cabiWalkBtn" onclick="analyzeCABIWalk()">◈ ANALYZE CABI WALK</button>
     </div>
     <!-- Measured baseline (tones-OFF resting session): turns the population baseline into THIS person's rest,
          so the prediction is scored against a real baseline instead of a hardcoded guess. -->
-    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px">
-      <label style="font-size:.55rem;color:var(--dim);cursor:pointer;background:rgba(123,104,238,.08);border:1px solid rgba(123,104,238,.25);padding:6px 14px;border-radius:3px">
+    <div class="row">
+      <label class="act violet">
         🧘 Load tones-off baseline CSV
-        <input type="file" id="baselineFile" accept=".csv" style="display:none" onchange="loadBaselineData(this)">
+        <input type="file" id="baselineFile" accept=".csv" onchange="loadBaselineData(this)">
       </label>
-      <span style="font-size:.5rem;color:var(--dim)" id="baselineStatus">Baseline: population default</span>
-      <button style="font-size:.5rem;color:var(--dim);background:none;border:1px solid var(--border);padding:4px 10px;border-radius:3px;cursor:pointer;display:none" id="clearBaseline" onclick="clearBaselineData()">✕</button>
-      <label style="font-size:.5rem;color:var(--dim);cursor:pointer;display:flex;align-items:center;gap:5px">
+      <span style="color:var(--dim)" id="baselineStatus">Baseline: population default</span>
+      <button class="act" style="display:none" id="clearBaseline" onclick="clearBaselineData()">✕ Clear</button>
+      <label class="tick">
         <input type="checkbox" id="deltaModeChk" onchange="toggleDeltaMode(this)"> Δ compare (score the shift from baseline)
       </label>
     </div>
-    <div id="sophiaSummary" style="display:none;margin-top:8px;font-size:.52rem;color:var(--dim);line-height:1.7"></div>
+    <div id="sophiaSummary" style="display:none;margin-top:8px;font-size:.9rem;color:var(--dim);line-height:1.7"></div>
   </div>
 
   <!-- TRANSDUCTION PATHWAY -->
@@ -142,14 +170,14 @@ canvas{border-radius:4px;display:block;margin:0 auto}
   <!-- BODY RESONANCE -->
   <div class="section" id="resonanceSection" style="display:none">
     <div class="section-title">Body Structure Resonance Response</div>
-    <canvas id="resCanvas" width="860" height="200"></canvas>
-    <div class="note">Bar height = resonance coupling strength at the input frequency. Published resonance data: skull 300–900 Hz (Franke 1951, Békésy 1948), chest 50–100 Hz (Coermann 1962), abdomen 4–8 Hz, mandible 100–200 Hz, temporal bone conduction 200–4000 Hz (Stenfelt 2006).</div>
+    <canvas id="resCanvas" role="img" aria-label="Bars: how strongly each body structure answers the chosen tone. The strongest one is named under Predicted Neural Effect."></canvas>
+    <div class="note">Bar length = resonance coupling strength at the input frequency. Published resonance data: skull 300–900 Hz (Franke 1951, Békésy 1948), chest 50–100 Hz (Coermann 1962), abdomen 4–8 Hz, mandible 100–200 Hz, temporal bone conduction 200–4000 Hz (Stenfelt 2006).</div>
   </div>
 
   <!-- SUBHARMONIC CASCADE -->
   <div class="section" id="subSection" style="display:none">
     <div class="section-title">Subharmonic Cascade → EEG Band Prediction</div>
-    <canvas id="subCanvas" width="860" height="220"></canvas>
+    <canvas id="subCanvas" role="img" aria-label="Lines: the subharmonics of the chosen tone on a frequency axis, with the brainwave bands behind them. The same numbers are in the table below."></canvas>
     <div id="subTable"></div>
   </div>
 
@@ -178,11 +206,13 @@ const AETHERIA = {
   HEAD:  [3504, 3858, 4212, 4566, 4920, 5274, 5628, 5982, 6336],
 };
 
+// The word on a tone button: the first of its name, or the whole name when that word is another tone's name
+const shortName = f => { const n = SOLFEGGIO_NAMES[f] || '', first = n.split(' ')[0]; return Object.values(SOLFEGGIO_NAMES).includes(first) ? n : first; };
 const SOLFEGGIO_NAMES = {
   174:"Foundation",285:"Quantum Cognition",396:"Liberation",417:"Transmutation",
   528:"Transformation",639:"Connection",741:"Expression",852:"Intuition",963:"Cosmic Unity",
   1206:"Neural Awakening",1449:"Heart Resonance",1692:"Emotional Clarity",1935:"Cellular Memory",
-  2178:"Compassion Activation",2421:"Harmonic Integration",2664:"Universal Love",2907:"Divine Will",3150:"Crown Coherence",
+  2178:"Source",2421:"Harmonic Integration",2664:"Universal Love",2907:"Divine Will",3150:"Crown Coherence",
   3504:"Transcendence",3858:"Merkaba Activation",4212:"Light Body",4566:"Quantum Field",
   4920:"Dimensional Bridge",5274:"Akashic Access",5628:"Cosmic Integration",5982:"Source Connection",6336:"Unity Consciousness"
 };
@@ -193,16 +223,16 @@ const SOLFEGGIO_NAMES = {
 // relative coupling strength, and the body region
 // ══════════════════════════════════════════════════════════════════
 const BODY_RESONANCES = [
-  {name:"Whole body (standing)",   fCenter:6,     Q:1.5,  maxCoupling:0.3,  region:"full",    color:"#888888"},
+  {name:"Whole body (standing)",   fCenter:6,     Q:1.5,  maxCoupling:0.3,  region:"full",    color:"#a8a8a8"},
   {name:"Abdominal viscera",      fCenter:6,     Q:2,    maxCoupling:0.7,  region:"gut",     color:"#ff6b6b"},
   {name:"Chest cavity",           fCenter:60,    Q:2,    maxCoupling:0.6,  region:"heart",   color:"#64ffc8"},
   {name:"Spine (axial)",          fCenter:11,    Q:2,    maxCoupling:0.4,  region:"spine",   color:"#cccccc"},
-  {name:"Eyeball",                fCenter:40,    Q:1.5,  maxCoupling:0.2,  region:"head",    color:"#7b68ee"},
-  {name:"Mandible/jaw",           fCenter:150,   Q:2,    maxCoupling:0.5,  region:"head",    color:"#9b88ee"},
+  {name:"Eyeball",                fCenter:40,    Q:1.5,  maxCoupling:0.2,  region:"head",    color:"#a093f7"},
+  {name:"Mandible/jaw",           fCenter:150,   Q:2,    maxCoupling:0.5,  region:"head",    color:"#b3a5f5"},
   {name:"Skull vault",            fCenter:500,   Q:1.8,  maxCoupling:0.8,  region:"head",    color:"#bb99ff"},
-  {name:"Temporal bone",          fCenter:1200,  Q:1.5,  maxCoupling:0.9,  region:"head",    color:"#7b68ee"},
-  {name:"Bone conduction path",   fCenter:2500,  Q:1.2,  maxCoupling:0.7,  region:"head",    color:"#6658dd"},
-  {name:"Inner ear (cochlea)",    fCenter:3000,  Q:0.8,  maxCoupling:1.0,  region:"head",    color:"#5548cc"},
+  {name:"Temporal bone",          fCenter:1200,  Q:1.5,  maxCoupling:0.9,  region:"head",    color:"#a093f7"},
+  {name:"Bone conduction path",   fCenter:2500,  Q:1.2,  maxCoupling:0.7,  region:"head",    color:"#9289f3"},
+  {name:"Inner ear (cochlea)",    fCenter:3000,  Q:0.8,  maxCoupling:1.0,  region:"head",    color:"#8b82f0"},
 ];
 
 // ══════════════════════════════════════════════════════════════════
@@ -442,7 +472,7 @@ function loadBaselineData(input) {
     baselineData = data;
     const el = document.getElementById('baselineStatus');
     el.textContent = `Baseline: ${file.name} (δ${data.bandPct.delta.toFixed(0)} θ${data.bandPct.theta.toFixed(0)} α${data.bandPct.alpha.toFixed(0)} β${data.bandPct.beta.toFixed(0)} γ${data.bandPct.gamma.toFixed(0)})`;
-    el.style.color = '#7b68ee';
+    el.style.color = '#a093f7';
     document.getElementById('clearBaseline').style.display = 'inline';
     if (currentFreq) analyze(currentFreq);
   };
@@ -452,7 +482,7 @@ function clearBaselineData() {
   baselineData = null;
   const f = document.getElementById('baselineFile'); if (f) f.value = '';
   const el = document.getElementById('baselineStatus');
-  el.textContent = 'Baseline: population default'; el.style.color = '#555';
+  el.textContent = 'Baseline: population default'; el.style.color = '#a8a4b8';
   document.getElementById('clearBaseline').style.display = 'none';
   if (currentFreq) analyze(currentFreq);
 }
@@ -474,7 +504,7 @@ function buildComparisonBlock(predPct, actNorm, opts) {
   const actArr  = BANDS5.map(b => actNorm[b]||0);
   const stdArr  = BANDS5.map(b => (opts.actStd&&opts.actStd[b])||0);
   const bands = ['Delta','Theta','Alpha','Beta','Gamma'];
-  const colors = ['#4444aa','#6666cc','#44cc88','#ddaa44','#dd4444'];
+  const colors = ['#8d8df2','#b4b4ff','#44cc88','#ddaa44','#ff7a7a'];
 
   // THE key check: does the model beat the null (baseline-only) prediction?
   const corrModel = pearson(predArr, actArr);
@@ -498,7 +528,7 @@ function buildComparisonBlock(predPct, actNorm, opts) {
 
   let h = `<div class="label" style="color:var(--heart)">PREDICTED vs ACTUAL${opts.filename?' — '+opts.filename:''}${deltaMode?' · Δ-FROM-BASELINE':''}</div>`;
 
-  h += `<div style="margin:8px 0;font-size:.58rem;line-height:1.7">
+  h += `<div style="margin:8px 0;font-size:.9rem;line-height:1.7">
     Model vs actual: <strong style="color:${corrColor(corrModel)}">${(corrModel*100).toFixed(0)}%</strong> ·
     Null (baseline-only) vs actual: <strong style="color:${corrColor(corrNull)}">${(corrNull*100).toFixed(0)}%</strong> ·
     <strong style="color:${beats>0.05?'var(--heart)':beats<-0.05?'var(--gut)':'var(--gold)'}">${beats>0.05?'✓ model beats null (+'+(beats*100).toFixed(0)+'%)':beats<-0.05?'✗ null beats model':'model ≈ null — adds nothing detectable'}</strong>
@@ -506,7 +536,7 @@ function buildComparisonBlock(predPct, actNorm, opts) {
     ${deltaMode?`<br>Shift correlation (Δ): <strong style="color:${corrColor(corrShift)}">${(corrShift*100).toFixed(0)}%</strong> — how well the predicted CHANGE from baseline tracks the measured change (the real test).`:''}
   </div>`;
 
-  h += `<div style="margin:6px 0;font-size:.58rem">
+  h += `<div style="margin:6px 0;font-size:.9rem">
     Dominant band: <strong style="color:${bandMatch?'var(--heart)':'var(--gut)'}">${bandMatch?'✓ MATCH':'✗ MISMATCH'}</strong>
     · Predicted <strong style="color:${colors[predDomI]}">${bands[predDomI]}</strong>
     · Actual <strong style="color:${colors[actDomI]}">${bands[actDomI]}</strong>
@@ -514,7 +544,7 @@ function buildComparisonBlock(predPct, actNorm, opts) {
   </div>`;
 
   h += `<table class="sub-table" style="width:100%">
-    <tr><th>Band</th><th>${deltaMode?'Pred Δ':'Predicted'}</th><th></th><th>${deltaMode?'Actual Δ':'Actual (±SD)'}</th><th></th><th>resid</th></tr>`;
+    <tr><th>Band</th><th>${deltaMode?'Pred Δ':'Predicted'}</th><th class="bar-col"></th><th>${deltaMode?'Actual Δ':'Actual (±SD)'}</th><th class="bar-col"></th><th>resid</th></tr>`;
   bands.forEach((b,i) => {
     const p = pShow[i], a = aShow[i], sd = stdArr[i], resid = a - p;
     const within = Math.abs(resid) < (sd||0);
@@ -524,16 +554,16 @@ function buildComparisonBlock(predPct, actNorm, opts) {
     const errX = Math.min(100, (Math.abs(a)+sd)/maxBar*100).toFixed(0);
     h += `<tr>
       <td style="color:${colors[i]}">${b}</td>
-      <td style="text-align:right;width:54px">${deltaMode&&p>0?'+':''}${p.toFixed(1)}%</td>
-      <td style="width:104px"><div style="background:${colors[i]}44;height:8px;width:${pW}%;border-radius:4px"></div></td>
-      <td style="text-align:right;width:74px">${deltaMode&&a>0?'+':''}${a.toFixed(1)}%${!deltaMode&&sd?` <span style="color:var(--dim)">±${sd.toFixed(0)}</span>`:''}</td>
-      <td style="width:104px;position:relative"><div style="background:${colors[i]};height:8px;width:${aW}%;border-radius:4px"></div>${!deltaMode&&sd?`<div style="position:absolute;top:-1px;height:10px;width:1px;background:rgba(255,255,255,.6);left:${errX}%"></div>`:''}</td>
-      <td style="text-align:right;color:${residColor}">${resid>0?'+':''}${resid.toFixed(1)}%${within?' <span style="color:var(--dim)">(ns)</span>':''}</td>
+      <td style="width:70px">${deltaMode&&p>0?'+':''}${p.toFixed(1)}%</td>
+      <td class="bar-col" style="width:104px"><div style="background:${colors[i]}44;height:8px;width:${pW}%;border-radius:4px"></div></td>
+      <td style="width:110px">${deltaMode&&a>0?'+':''}${a.toFixed(1)}%${!deltaMode&&sd?` <span style="color:var(--dim)">±${sd.toFixed(0)}</span>`:''}</td>
+      <td class="bar-col" style="width:104px;position:relative"><div style="background:${colors[i]};height:8px;width:${aW}%;border-radius:4px"></div>${!deltaMode&&sd?`<div style="position:absolute;top:-1px;height:10px;width:1px;background:rgba(255,255,255,.6);left:${errX}%"></div>`:''}</td>
+      <td style="color:${residColor}">${resid>0?'+':''}${resid.toFixed(1)}%${within?' <span style="color:var(--dim)">(ns)</span>':''}</td>
     </tr>`;
   });
   h += `</table>`;
 
-  h += `<div style="font-size:.48rem;color:var(--dim);margin-top:8px">
+  h += `<div style="font-size:.84rem;color:var(--dim);margin-top:8px">
     <strong>How to read this:</strong> the model only earns trust when it beats the null (baseline-only) prediction.
     "resid" = actual − predicted; the white tick is +1 SD of snapshot noise; <span style="color:var(--dim)">(ns)</span> = residual smaller than that SD, i.e. within noise.
     ${baselineData?'':'Load a tones-off baseline session (rest, no tones) to replace the population baseline with a measured resting baseline and enable Δ scoring.'}
@@ -639,7 +669,7 @@ function clearSophiaData() {
   sophiaData = null;
   document.getElementById('sophiaFile').value = '';
   document.getElementById('sophiaStatus').textContent = 'No data loaded — predictions only';
-  document.getElementById('sophiaStatus').style.color = '#555';
+  document.getElementById('sophiaStatus').style.color = '#a8a4b8';
   document.getElementById('clearSophia').style.display = 'none';
   document.getElementById('cabiWalkBtn').style.display = 'none';
   document.getElementById('sophiaSummary').style.display = 'none';
@@ -679,10 +709,10 @@ function analyzeCABIWalk() {
     });
     
     // Get regime color
-    let regColor = '#888';
+    let regColor = '#a8a4b8';
     if (uf.freq >= 174 && uf.freq <= 963) regColor = '#ff6b6b';
     else if (uf.freq >= 1206 && uf.freq <= 3150) regColor = '#64ffc8';
-    else if (uf.freq >= 3504 && uf.freq <= 6336) regColor = '#7b68ee';
+    else if (uf.freq >= 3504 && uf.freq <= 6336) regColor = '#a093f7';
     
     // Dominant band for this frequency
     const domKey = Object.entries(eegR.predicted).sort((a,b)=>b[1]-a[1])[0][0];
@@ -738,30 +768,30 @@ function analyzeCABIWalk() {
   
   // Build walk timeline and results
   const bands = ['Delta','Theta','Alpha','Beta','Gamma'];
-  const colors = ['#4444aa','#6666cc','#44cc88','#ddaa44','#dd4444'];
+  const colors = ['#8d8df2','#b4b4ff','#44cc88','#ddaa44','#ff7a7a'];
   
   let html = `
   <div class="result-card" style="grid-column:1/-1;border-color:rgba(212,165,74,.4);background:rgba(212,165,74,.02)">
     <div class="label" style="color:var(--gold)">CABI ADAPTIVE WALK ANALYSIS — ${sophiaData.filename}</div>
-    <div style="font-size:.55rem;color:var(--text);margin:8px 0">
+    <div style="font-size:.9rem;color:var(--text);margin:8px 0">
       <strong>${n} snapshots</strong> across <strong>${uniqueFreqs.length} frequencies</strong> · 
       Walk path through: ${uniqueFreqs.map(f => `<span style="color:${f.regColor}">${f.freq}Hz</span>`).join(' → ')}
     </div>
     
-    <div style="font-size:.5rem;color:var(--dim);margin-bottom:8px">FREQUENCY WALK TIMELINE</div>
-    <div style="display:flex;height:24px;border-radius:3px;overflow:hidden;margin-bottom:12px">
-      ${uniqueFreqs.map(f => `<div style="width:${f.weight*100}%;background:${f.regColor}22;border-right:1px solid #111;display:flex;align-items:center;justify-content:center;font-size:.4rem;color:${f.regColor}" title="${f.freq}Hz: ${f.count} snapshots (${(f.weight*100).toFixed(0)}%)">${f.freq}</div>`).join('')}
+    <div style="font-size:.84rem;color:var(--dim);margin-bottom:8px">FREQUENCY WALK TIMELINE</div>
+    <div style="display:flex;height:32px;border-radius:3px;overflow:hidden;margin-bottom:12px">
+      ${uniqueFreqs.map(f => `<div style="width:${f.weight*100}%;background:${f.regColor}22;border-right:1px solid #111;display:flex;align-items:center;justify-content:center;font-size:.84rem;color:${f.regColor}" title="${f.freq}Hz: ${f.count} snapshots (${(f.weight*100).toFixed(0)}%)">${f.weight * (document.getElementById('resultSection').clientWidth - 60) > 38 ? f.freq : ''}</div>`).join('')}
     </div>
     
-    <div style="font-size:.5rem;color:var(--dim);margin-bottom:6px">PER-FREQUENCY CONTRIBUTION</div>
+    <div style="font-size:.84rem;color:var(--dim);margin-bottom:6px">PER-FREQUENCY CONTRIBUTION</div>
     <table class="sub-table" style="width:100%">
-      <tr><th>Frequency</th><th>Regime</th><th>Time</th><th>Predicted Band</th><th>Contribution</th></tr>
+      <tr><th>Frequency</th><th>Regime</th><th>Time</th><th>Pre&shy;dicted Band</th><th>Contri&shy;bution</th></tr>
       ${perFreqResults.map(f => `<tr>
         <td style="color:${f.regColor}">${f.freq} Hz <span style="color:var(--dim)">${f.name.split(' ')[0]}</span></td>
         <td style="color:${f.regColor}">${f.regime}</td>
         <td>${(f.weight*100).toFixed(0)}% (${f.count} snaps)</td>
         <td style="color:${f.dominantBand.color}">${f.dominantBand.name}</td>
-        <td style="font-size:.45rem">${bands.map((b,i) => f.bandEnergy[i]>0.01 ? `<span style="color:${colors[i]}">${b[0]}:${(f.bandEnergy[i]*f.weight*100).toFixed(0)}</span>` : '').filter(Boolean).join(' ')}</td>
+        <td style="font-size:.84rem">${bands.map((b,i) => f.bandEnergy[i]>0.01 ? `<span style="color:${colors[i]}">${b[0]}:${(f.bandEnergy[i]*f.weight*100).toFixed(0)}</span>` : '').filter(Boolean).join(' ')}</td>
       </tr>`).join('')}
     </table>
   </div>
@@ -776,6 +806,7 @@ function analyzeCABIWalk() {
   </div>`;
   
   document.getElementById('results').innerHTML = html;
+  showQuick('Your session and the prediction are compared.');
 }
 
 function setMode(mode) {
@@ -800,11 +831,11 @@ function setOHCSensitivity(val) {
 // EEG BANDS
 // ══════════════════════════════════════════════════════════════════
 const EEG_BANDS = [
-  {name:"Delta",  lo:0.5,   hi:4,    color:"#4444aa", state:"Deep sleep, repair, unconscious processing"},
-  {name:"Theta",  lo:4,     hi:8,    color:"#6666cc", state:"Meditation, drowsiness, memory consolidation, creativity"},
+  {name:"Delta",  lo:0.5,   hi:4,    color:"#8d8df2", state:"Deep sleep, repair, unconscious processing"},
+  {name:"Theta",  lo:4,     hi:8,    color:"#b4b4ff", state:"Meditation, drowsiness, memory consolidation, creativity"},
   {name:"Alpha",  lo:8,     hi:13,   color:"#44cc88", state:"Relaxed awareness, default mode, Schumann boundary"},
   {name:"Beta",   lo:13,    hi:30,   color:"#ddaa44", state:"Active thinking, focus, engagement, motor planning"},
-  {name:"Gamma",  lo:30,    hi:100,  color:"#dd4444", state:"Cross-regional binding, consciousness, perception integration"},
+  {name:"Gamma",  lo:30,    hi:100,  color:"#ff7a7a", state:"Cross-regional binding, consciousness, perception integration"},
 ];
 
 // ══════════════════════════════════════════════════════════════════
@@ -1010,12 +1041,25 @@ function computePredictedEEG(freq) {
   return {predicted, subEnergy, somatic, ohcShift, subs, eegSubs};
 }
 
+// A canvas as wide as the page, sharp on every screen. Everything below draws in page pixels.
+let redraw = null, redrawTimer = 0;
+window.addEventListener('resize', () => { clearTimeout(redrawTimer); redrawTimer = setTimeout(() => redraw && redraw(), 150); });
+function fitCanvas(id) {
+  const cv = document.getElementById(id), d = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight, cx = cv.getContext('2d');
+  cv.width = Math.round(W * d); cv.height = Math.round(H * d);
+  cx.setTransform(d, 0, 0, d, 0, 0);
+  return { cx, W, H };
+}
+const INK = '#c3c0d0', FONT = '13px system-ui, sans-serif';
+// The answer next to the buttons, with the way to the rest: the results start a few screens lower on a phone.
+function showQuick(html) { document.getElementById('quick').innerHTML = html + ' <a href="#resultSection">See the results</a>'; }
+
 function analyze(freq) {
   if (!freq || freq < 20 || freq > 20000) return;
   currentFreq = freq;
   
   // Update active button
-  document.querySelectorAll('.freq-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('[data-freq]').forEach(b => b.classList.remove('active'));   // the delivery mode keeps its mark
   const btn = document.querySelector(`[data-freq="${freq}"]`);
   if (btn) btn.classList.add('active');
   
@@ -1023,7 +1067,7 @@ function analyze(freq) {
   let regime = 'custom', regimeColor = '#d4a54a';
   if (freq >= 174 && freq <= 963) { regime = 'GUT'; regimeColor = '#ff6b6b'; }
   else if (freq >= 1206 && freq <= 3150) { regime = 'HEART'; regimeColor = '#64ffc8'; }
-  else if (freq >= 3504 && freq <= 6336) { regime = 'HEAD'; regimeColor = '#7b68ee'; }
+  else if (freq >= 3504 && freq <= 6336) { regime = 'HEAD'; regimeColor = '#a093f7'; }
   
   const name = SOLFEGGIO_NAMES[freq] || `${freq} Hz`;
   
@@ -1063,10 +1107,13 @@ function analyze(freq) {
   
   // ── RESONANCE CHART ──
   drawResonance(freq, resonances, regimeColor);
+  redraw = () => { drawResonance(freq, resonances, regimeColor); drawSubharmonics(freq, subharmonics, eegSubs, bandEnergy, regimeColor); };
   
   // ── SUBHARMONIC CASCADE ──
   drawSubharmonics(freq, subharmonics, eegSubs, bandEnergy, regimeColor);
   
+  showQuick(`<strong>${freq} Hz</strong>, ${DELIVERY_MODES[currentMode].name}: predicted band <strong style="color:${dominantBand.color}">${dominantBand.name}</strong>.`);
+
   // ── RESULTS ──
   drawResults(freq, name, regime, regimeColor, primaryResonance, dominantBand, bandEnergy, firstEEG, nToEEG, freqAtEEG, eegSubs);
 }
@@ -1083,119 +1130,115 @@ function drawPathway(freq, name, regime, regimeColor, primaryRes, firstEEG, domi
     {num:'1', color:regimeColor, text:`<strong>${freq} Hz</strong> — ${name} (${regime})`, detail:`Delivery: <strong>${mode.name}</strong> · Active pathways: ${activePathways}`},
     {num:'2', color:'#cc8844', text:`<strong>${mode.pathways.length} Active Pathway${mode.pathways.length>1?'s':''}</strong> — ${(mode.couplingMultiplier*100).toFixed(0)}% coupling efficiency`, detail:mode.pathways.map(p=>'→ '+p).join('<br>')},
     {num:'3', color:primaryRes.color, text:`<strong>${primaryRes.name}</strong> — ${(primaryRes.response*100).toFixed(0)}% resonance coupling`, detail:`Mode-weighted resonance at ${primaryRes.fCenter} Hz (Q=${primaryRes.Q}). ${currentMode==='subbass'?'Sub-bass: visceral structures dominate.':currentMode==='bone'?'Bone conduction: skull and temporal bone dominate.':'Multi-structure engagement.'}`},
-    {num:'4', color:'#aa66aa', text:`<strong>Mechanotransduction</strong> — Piezo1/2, TREK, T-type Ca²⁺ channels`, detail:'Mechanosensitive ion channels convert vibration → ionic current → local EM field. Nonlinear oscillator response generates subharmonics.'},
-    {num:'5', color:'#8855aa', text:`<strong>Subharmonic cascade</strong> — f/${firstEEG?firstEEG.n:'n'} = ${firstEEG?firstEEG.freq.toFixed(1):'?'} Hz`, detail:`Nonlinear biological response: input at ${freq} Hz → subharmonics at f/2, f/3, f/4... down to endogenous oscillation range`},
+    {num:'4', color:'#d596d5', text:`<strong>Mechanotransduction</strong> — Piezo1/2, TREK, T-type Ca²⁺ channels`, detail:'Mechanosensitive ion channels convert vibration → ionic current → local EM field. Nonlinear oscillator response generates subharmonics.'},
+    {num:'5', color:'#bd90da', text:`<strong>Subharmonic cascade</strong> — f/${firstEEG?firstEEG.n:'n'} = ${firstEEG?firstEEG.freq.toFixed(1):'?'} Hz`, detail:`Nonlinear biological response: input at ${freq} Hz → subharmonics at f/2, f/3, f/4... down to endogenous oscillation range`},
     {num:'6', color:dominantBand.color, text:`<strong>${dominantBand.name} band</strong> (${dominantBand.lo}–${dominantBand.hi} Hz)`, detail:`${dominantBand.state}. Cumulative subharmonic energy: ${(dominantBand.energy*100).toFixed(1)}% relative`},
   ];
   
   el.innerHTML = steps.map((s, i) => `
     <div class="pw-step">
       <div class="num" style="background:${s.color}22;color:${s.color};border:1px solid ${s.color}44">${s.num}</div>
-      <div><div>${s.text}</div><div style="color:var(--dim);font-size:.48rem;margin-top:2px">${s.detail}</div></div>
+      <div><div>${s.text}</div><div style="color:var(--dim);font-size:.84rem;margin-top:2px">${s.detail}</div></div>
     </div>
     ${i < steps.length-1 ? '<div class="pw-arrow">↓</div>' : ''}
   `).join('');
 }
 
 function drawResonance(freq, resonances, regimeColor) {
-  const cv = document.getElementById('resCanvas');
-  const cx = cv.getContext('2d');
-  const W = cv.width, H = cv.height;
+  const { cx, W, H } = fitCanvas('resCanvas');
   cx.fillStyle = '#060610'; cx.fillRect(0, 0, W, H);
-  
-  const m = {l:120, r:20, t:20, b:30};
+
+  const m = {l: W < 520 ? 144 : 180, r:46, t:8, b:26};
   const pw = W - m.l - m.r;
   const ph = H - m.t - m.b;
-  
-  const N = resonances.length;
-  const barH = Math.min(16, (ph - N * 3) / N);
-  
+  const step = ph / resonances.length, barH = step - 6;
+
+  cx.font = FONT; cx.textBaseline = 'middle';
   resonances.forEach((r, i) => {
-    const y = m.t + i * (barH + 3);
+    const y = m.t + i * step, mid = y + barH / 2;
     const w = r.response * pw;
-    
+
     // Label
-    cx.fillStyle = r.response > 0.1 ? '#aaa' : '#555';
-    cx.font = '9px JetBrains Mono';
+    cx.fillStyle = r.response > 0.1 ? '#e0dcd0' : '#a8a4b8';
     cx.textAlign = 'right';
-    cx.fillText(r.name, m.l - 8, y + barH - 3);
+    cx.fillText(r.name, m.l - 8, mid);
     cx.textAlign = 'left';
-    
+
     // Bar
-    cx.fillStyle = '#111'; cx.fillRect(m.l, y, pw, barH);
+    cx.fillStyle = '#16162a'; cx.fillRect(m.l, y, pw, barH);
     const gradient = cx.createLinearGradient(m.l, 0, m.l + w, 0);
     gradient.addColorStop(0, r.color + '88');
     gradient.addColorStop(1, r.color);
     cx.fillStyle = gradient;
     cx.fillRect(m.l, y, Math.max(1, w), barH);
-    
+
     // Value
     if (r.response > 0.05) {
       cx.fillStyle = '#fff';
-      cx.font = '8px JetBrains Mono';
-      cx.fillText(`${(r.response*100).toFixed(0)}%`, m.l + w + 4, y + barH - 3);
+      cx.fillText(`${(r.response*100).toFixed(0)}%`, m.l + w + 5, mid);
     }
   });
-  
+
   // Input frequency marker
   cx.fillStyle = regimeColor;
-  cx.font = '9px JetBrains Mono';
-  cx.fillText(`Input: ${freq} Hz`, m.l, H - 6);
+  cx.fillText(`Input: ${freq} Hz`, m.l, H - 11);
+  cx.textBaseline = 'alphabetic';
 }
 
 function drawSubharmonics(freq, subs, eegSubs, bandEnergy, regimeColor) {
-  const cv = document.getElementById('subCanvas');
-  const cx = cv.getContext('2d');
-  const W = cv.width, H = cv.height;
+  const { cx, W, H } = fitCanvas('subCanvas');
   cx.fillStyle = '#060610'; cx.fillRect(0, 0, W, H);
-  
-  const m = {l:50, r:30, t:30, b:50};
+
+  const m = {l:16, r:24, t:48, b:64};
   const pw = W - m.l - m.r;
   const ph = H - m.t - m.b;
-  
+
   // Log frequency axis: 0.5 Hz to input freq
   const logMin = Math.log10(0.5);
   const logMax = Math.log10(freq * 1.2);
   const toX = f => m.l + ((Math.log10(f) - logMin) / (logMax - logMin)) * pw;
-  
-  // Draw EEG band regions
+  cx.font = FONT; cx.textAlign = 'left';
+
+  // Draw EEG band regions, named in full where there is room and by their letter where there is not
+  const letter = {Delta:'δ', Theta:'θ', Alpha:'α', Beta:'β', Gamma:'γ'};
   EEG_BANDS.forEach(b => {
     const x1 = Math.max(m.l, toX(b.lo));
     const x2 = Math.min(W - m.r, toX(b.hi));
-    cx.fillStyle = b.color + '15';
+    if (x2 <= x1) return;
+    cx.fillStyle = b.color + '22';
     cx.fillRect(x1, m.t, x2 - x1, ph);
-    cx.fillStyle = b.color + '88';
-    cx.font = '8px JetBrains Mono';
-    cx.fillText(b.name, x1 + 2, m.t + 12);
+    cx.fillStyle = b.color;
+    cx.fillText(cx.measureText(b.name).width + 6 < x2 - x1 ? b.name : letter[b.name], x1 + 3, m.t - 6);
   });
-  
+
   // Draw subharmonics as vertical lines
   const maxStrength = subs[0]?.strength || 1;
+  const taken = [];   // where a label already stands: two on one spot cannot be read
   subs.forEach(s => {
     if (s.freq < 0.5) return;
     const x = toX(s.freq);
     if (x < m.l || x > W - m.r) return;
-    const h = (s.strength / maxStrength) * ph * 0.8;
-    
-    cx.strokeStyle = s.band ? s.band.color + 'cc' : regimeColor + '44';
-    cx.lineWidth = s.inEEG ? 2 : 0.5;
+    const h = (s.strength / maxStrength) * ph * 0.62;
+
+    cx.strokeStyle = s.band ? s.band.color + 'cc' : regimeColor + '66';
+    cx.lineWidth = s.inEEG ? 2 : 0.7;
     cx.beginPath();
     cx.moveTo(x, m.t + ph);
     cx.lineTo(x, m.t + ph - h);
     cx.stroke();
-    
+
     // Label significant ones
-    if (s.n <= 8 || (s.inEEG && s.n <= 32)) {
-      cx.fillStyle = s.inEEG ? '#ddd' : '#555';
-      cx.font = '7px JetBrains Mono';
+    if ((s.n <= 8 || (s.inEEG && s.n <= 32)) && !taken.some(u => Math.abs(u - x + h) < 22) && x < W - m.r - 44) {
+      taken.push(x - h);
+      cx.fillStyle = s.inEEG ? '#eeeaf5' : '#a8a4b8';
       cx.save();
-      cx.translate(x, m.t + ph - h - 4);
+      cx.translate(x + 3, m.t + ph - h - 5);
       cx.rotate(-Math.PI/4);
       cx.fillText(`f/${s.n}=${s.freq.toFixed(1)}`, 0, 0);
       cx.restore();
     }
   });
-  
+
   // Input frequency marker
   const xInput = toX(freq);
   cx.strokeStyle = regimeColor;
@@ -1204,28 +1247,33 @@ function drawSubharmonics(freq, subs, eegSubs, bandEnergy, regimeColor) {
   cx.beginPath(); cx.moveTo(xInput, m.t); cx.lineTo(xInput, m.t + ph); cx.stroke();
   cx.setLineDash([]);
   cx.fillStyle = regimeColor;
-  cx.font = '9px JetBrains Mono';
-  cx.fillText(`${freq} Hz`, xInput + 4, m.t + 12);
-  
+  cx.textAlign = 'right';
+  cx.fillText(`Input ${freq} Hz`, W - 6, 18);
+
   // Frequency axis
+  cx.textAlign = 'center';
+  let last = -99;
   [0.5, 1, 2, 5, 10, 20, 50, 100, 500, 1000, 5000].forEach(f => {
     if (f > freq * 1.2) return;
     const x = toX(f);
-    cx.fillStyle = '#444'; cx.font = '8px JetBrains Mono';
-    cx.fillText(f >= 1000 ? (f/1000)+'k' : f+'', x - 6, H - m.b + 15);
-    cx.strokeStyle = '#1a1a2e'; cx.lineWidth = 0.5;
+    cx.strokeStyle = '#2a2a44'; cx.lineWidth = 0.7;
     cx.beginPath(); cx.moveTo(x, m.t); cx.lineTo(x, m.t + ph); cx.stroke();
+    if (x - last < 30) return;
+    last = x;
+    cx.fillStyle = INK;
+    cx.fillText(f >= 1000 ? (f/1000)+'k' : f+'', x, H - m.b + 17);
   });
-  cx.fillStyle = '#555'; cx.font = '8px JetBrains Mono';
-  cx.fillText('Frequency (Hz, log scale)', W/2 - 50, H - 5);
-  
+  cx.fillStyle = INK;
+  cx.fillText('Frequency (Hz, log scale)', W/2, H - 8);
+  cx.textAlign = 'left';
+
   // EEG band energy bars at bottom
   const maxE = Math.max(...bandEnergy.map(b => b.energy), 0.001);
   const barY = H - m.b + 25;
   bandEnergy.forEach(b => {
-    const x1 = toX(b.lo), x2 = toX(b.hi);
-    const barW = (b.energy / maxE) * 8;
-    cx.fillStyle = b.color + '88';
+    const x1 = toX(b.lo), x2 = Math.min(W - m.r, toX(b.hi));
+    const barW = (b.energy / maxE) * 10;
+    cx.fillStyle = b.color + 'aa';
     cx.fillRect(x1, barY, x2 - x1, barW);
   });
 }
@@ -1237,22 +1285,22 @@ function drawResults(freq, name, regime, regimeColor, primaryRes, dominantBand, 
   <div class="result-card">
     <div class="label">INPUT</div>
     <div class="value" style="color:${regimeColor}">${freq} Hz</div>
-    <div style="font-size:.55rem;color:var(--dim);margin-top:4px">${name} · ${regime} regime</div>
+    <div style="font-size:.9rem;color:var(--dim);margin-top:4px">${name} · ${regime} regime</div>
   </div>
   <div class="result-card">
     <div class="label">PRIMARY BODY RESONANCE</div>
     <div class="value" style="color:${primaryRes.color};font-size:1.1rem">${primaryRes.name}</div>
-    <div style="font-size:.55rem;color:var(--dim);margin-top:4px">${(primaryRes.response*100).toFixed(0)}% coupling · center ${primaryRes.fCenter} Hz</div>
+    <div style="font-size:.9rem;color:var(--dim);margin-top:4px">${(primaryRes.response*100).toFixed(0)}% coupling · center ${primaryRes.fCenter} Hz</div>
   </div>
   <div class="result-card">
     <div class="label">FIRST EEG-RANGE SUBHARMONIC</div>
-    <div class="value" style="color:${firstEEG?.band?.color||'#888'}">${freqAtEEG} Hz</div>
-    <div style="font-size:.55rem;color:var(--dim);margin-top:4px">f/${nToEEG} · Division factor ${nToEEG}</div>
+    <div class="value" style="color:${firstEEG?.band?.color||'#a8a4b8'}">${freqAtEEG} Hz</div>
+    <div style="font-size:.9rem;color:var(--dim);margin-top:4px">f/${nToEEG} · Division factor ${nToEEG}</div>
   </div>
   <div class="result-card">
     <div class="label">PREDICTED DOMINANT EEG BAND</div>
     <div class="value" style="color:${dominantBand.color}">${dominantBand.name}</div>
-    <div style="font-size:.55rem;color:var(--dim);margin-top:4px">${dominantBand.state}</div>
+    <div style="font-size:.9rem;color:var(--dim);margin-top:4px">${dominantBand.state}</div>
   </div>`;
   
   // EEG band distribution
@@ -1262,11 +1310,11 @@ function drawResults(freq, name, regime, regimeColor, primaryRes, dominantBand, 
   bandEnergy.forEach(b => {
     const pct = (b.energy / maxE * 100);
     html += `<div style="display:flex;align-items:center;gap:8px;margin:4px 0">
-      <span style="min-width:45px;font-size:.5rem;color:${b.color}">${b.name}</span>
+      <span style="min-width:54px;font-size:.84rem;color:${b.color}">${b.name}</span>
       <div style="flex:1;background:#111;height:10px;border-radius:5px;overflow:hidden">
         <div class="eeg-bar" style="width:${pct}%;background:${b.color};height:100%"></div>
       </div>
-      <span style="min-width:35px;font-size:.5rem;color:var(--dim);text-align:right">${pct.toFixed(0)}%</span>
+      <span style="min-width:44px;font-size:.84rem;color:var(--dim);text-align:right">${pct.toFixed(0)}%</span>
     </div>`;
   });
   html += `</div></div>`;
@@ -1283,7 +1331,7 @@ function drawResults(freq, name, regime, regimeColor, primaryRes, dominantBand, 
         <td style="color:var(--gold)">${s.ratio}</td>
         <td><strong>${s.freq.toFixed(2)} Hz</strong></td>
         <td>${(s.strength*100).toFixed(1)}%</td>
-        <td style="color:${s.band?.color||'#666'}">${s.band?.name||'—'}</td>
+        <td style="color:${s.band?.color||'#a8a4b8'}">${s.band?.name||'—'}</td>
         <td style="color:var(--dim)">${s.band?.state?.split(',')[0]||'—'}</td>
       </tr>`;
     });
@@ -1294,7 +1342,7 @@ function drawResults(freq, name, regime, regimeColor, primaryRes, dominantBand, 
   const mode = DELIVERY_MODES[currentMode];
   html += `<div class="result-card" style="grid-column:1/-1;border-color:rgba(212,165,74,.3)">
     <div class="label" style="color:var(--gold)">SOPHIA VALIDATION PREDICTION — ${mode.name.toUpperCase()}</div>
-    <div style="font-size:.55rem;color:var(--text);line-height:1.8;margin-top:6px">
+    <div style="font-size:.9rem;color:var(--text);line-height:1.8;margin-top:6px">
       When playing <strong style="color:${regimeColor}">${freq} Hz (${name})</strong> via <strong>${mode.name}</strong>:<br>
       → <strong style="color:${dominantBand.color}">Increased ${dominantBand.name}-band power</strong> (${dominantBand.lo}–${dominantBand.hi} Hz) relative to baseline<br>
       → Coupling efficiency: <strong>${(mode.couplingMultiplier*100).toFixed(0)}%</strong> · Active pathways: <strong>${mode.pathways.length}/5</strong><br>
@@ -1311,8 +1359,8 @@ function drawResults(freq, name, regime, regimeColor, primaryRes, dominantBand, 
   if (ohcShift.active) {
     html += `<div class="result-card" style="grid-column:1/-1;border-color:rgba(212,165,74,.35);background:rgba(212,165,74,.05)">
       <div class="label" style="color:var(--gold)">⚡ COCHLEAR OHC INFRASOUND PATHWAY — ACTIVE</div>
-      <div style="font-size:.5rem;color:var(--dim);margin-top:2px">Jurado &amp; Marquardt 2026, <em>Scientific Reports</em> · DOI:10.1038/s41598-026-50179-w</div>
-      <div style="font-size:.55rem;color:var(--text);line-height:1.8;margin-top:6px">
+      <div style="font-size:.84rem;color:var(--dim);margin-top:2px">Jurado &amp; Marquardt 2026, <em>Scientific Reports</em> · DOI:10.1038/s41598-026-50179-w</div>
+      <div style="font-size:.9rem;color:var(--text);line-height:1.8;margin-top:6px">
         Mechanism: <strong>${ohcShift.mechanism}</strong><br>
         Pathway strength: <strong>${(ohcShift.strength*100).toFixed(0)}%</strong> ·
         Non-linear loudness exponent: <strong>${ohcShift.nonlinearity.toFixed(1)}×</strong> ·
@@ -1320,7 +1368,7 @@ function drawResults(freq, name, regime, regimeColor, primaryRes, dominantBand, 
         Neural routing: δ ${(OHC_NEURAL_ROUTING.delta*100).toFixed(0)}% · θ ${(OHC_NEURAL_ROUTING.theta*100).toFixed(0)}% · α ${(OHC_NEURAL_ROUTING.alpha*100).toFixed(0)}% · β ${(OHC_NEURAL_ROUTING.beta*100).toFixed(0)}% · γ ${(OHC_NEURAL_ROUTING.gamma*100).toFixed(0)}%<br>
         <span style="color:var(--dim)">The CABI LFO at ${thetaAlphaModHz(freq).toFixed(1)} Hz creates an infrasound modulation envelope. Below ~20 Hz, standard inner hair cells lose sensitivity; outer hair cells absorb the energy and generate intracochlear electric fields that trigger alternative nerve signals — perceived as presence/sensation rather than tonal sound.</span>
       </div>
-      <div style="font-size:.48rem;color:var(--dim);margin-top:8px;border-top:1px solid var(--border);padding-top:6px">
+      <div style="font-size:.84rem;color:var(--dim);margin-top:8px;border-top:1px solid var(--border);padding-top:6px">
         <strong>Evidence tier:</strong> the OHC transduction mechanism is <strong>Tier 1</strong> (published, peer-reviewed, Nature-family journal). Its application to the CABI LFO envelope is <strong>Tier 3</strong> (our inference). The neural-routing weights (δ35/θ30/α20/β10/γ5) are <strong>estimates</strong> from the paper's "sensation not sound" description — validate against Sophia CABI EEG data before trusting them.
       </div>
     </div>`;
@@ -1330,7 +1378,7 @@ function drawResults(freq, name, regime, regimeColor, primaryRes, dominantBand, 
   html += `<div class="result-card" style="grid-column:1/-1;border-color:rgba(123,104,238,.3)">
     <div class="label" style="color:var(--head)">DELIVERY MODE COMPARISON — ${freq} Hz across all modes</div>
     <table class="sub-table" style="width:100%">
-      <tr><th>Mode</th><th>Pathways</th><th>Coupling</th><th>Primary Resonator</th><th>Predicted Band</th></tr>`;
+      <tr><th>Mode</th><th>Path&shy;ways</th><th>Coup&shy;ling</th><th>Primary Reso&shy;nator</th><th>Pre&shy;dicted Band</th></tr>`;
   
   const savedMode = currentMode;
   Object.entries(DELIVERY_MODES).forEach(([modeKey, modeData]) => {
@@ -1343,16 +1391,16 @@ function drawResults(freq, name, regime, regimeColor, primaryRes, dominantBand, 
     
     html += `<tr style="${isActive ? 'background:rgba(212,165,74,.05)' : ''}">
       <td style="color:${isActive ? 'var(--gold)' : 'var(--dim)'}">${isActive ? '▶ ' : ''}${modeData.name.split('(')[0].trim()}</td>
-      <td style="text-align:center">${modeData.pathways.length}/5</td>
-      <td style="text-align:center;color:${modeData.couplingMultiplier>0.8?'var(--heart)':modeData.couplingMultiplier>0.5?'var(--gold)':'var(--dim)'}">${(modeData.couplingMultiplier*100).toFixed(0)}%</td>
-      <td style="color:${mRes[0].color}">${mRes[0].name} (${(mRes[0].response*100).toFixed(0)}%)</td>
+      <td>${modeData.pathways.length}/5</td>
+      <td style="color:${modeData.couplingMultiplier>0.8?'var(--heart)':modeData.couplingMultiplier>0.5?'var(--gold)':'var(--dim)'}">${(modeData.couplingMultiplier*100).toFixed(0)}%</td>
+      <td style="color:${mRes[0].color}">${mRes[0].name.replace('/','/<wbr>')} (${(mRes[0].response*100).toFixed(0)}%)</td>
       <td style="color:${mDom.color}"><strong>${mDom.name}</strong></td>
     </tr>`;
   });
   currentMode = savedMode;
   
   html += `</table>
-    <div style="font-size:.48rem;color:var(--dim);margin-top:6px">
+    <div style="font-size:.84rem;color:var(--dim);margin-top:6px">
       ▶ = current mode. Compare predicted dominant EEG band across delivery methods. 
       Test by running same Aetheria frequency through headphones vs speakers vs CABI sub-bass 
       and comparing Sophia HCR and band power measurements.
@@ -1397,7 +1445,7 @@ function buildFreqGrid() {
     const el = document.getElementById(regime.toLowerCase() + 'Grid');
     const cls = regime === 'GUT' ? 'gut' : regime === 'HEART' ? 'heart' : 'head';
     el.innerHTML = AETHERIA[regime].map(f => 
-      `<button class="freq-btn ${cls}" data-freq="${f}" onclick="analyze(${f})">${f}<br><span style="font-size:.4rem">${SOLFEGGIO_NAMES[f]?.split(' ')[0]||''}</span></button>`
+      `<button class="freq-btn ${cls}" data-freq="${f}" onclick="analyze(${f})">${f}<span>${shortName(f)}</span></button>`
     ).join('');
   });
 }

@@ -1,10 +1,10 @@
 # Sophia — Aetheria Oracle Shaman
 
-**A warm, wise oracle and a neuro-adaptive frequency-healing companion — running entirely in your browser.**
+**A warm, wise oracle and a neuro-adaptive harmonic frequency companion — running entirely in your browser.**
 
 🌐 Live: **[aetheriasos.com](https://aetheriasos.com)** · 📱 Installable PWA · 🔒 100% local (no cloud, no accounts) · ⚡ Works fully offline
 
-Sophia began as a chat interface to an oracle. She has since grown into a complete, self-contained **spiritual guidance + biofeedback platform**: a divination oracle, the 27-frequency Aetheria healing system with an EEG-adaptive tone engine, and an honest neuroscience toolkit that reads a Muse headband and a Polar heart-rate strap to help you find — and learn to recognize — your own coherent states.
+Sophia began as a chat interface to an oracle. She has since grown into a complete, self-contained **spiritual guidance + biofeedback platform**: a divination oracle, the 27-frequency Aetheria harmonic system with an EEG-adaptive tone engine, and an honest neuroscience toolkit that reads a Muse headband and a Polar heart-rate strap to help you find — and learn to recognize — your own coherent states.
 
 Everything runs client-side in a single-page PWA. Your brainwaves, your heart data, your readings, and your conversations never leave your device. The one exception is yours to make: if you connect a model on a server, what you write is sent there.
 
@@ -14,7 +14,7 @@ Everything runs client-side in a single-page PWA. Your brainwaves, your heart da
 
 | 🔮 The Oracle | 〰️ The Frequency System |
 |---|---|
-| A warm AI spiritual guide fluent in many symbolic systems | The 27-frequency Aetheria healing set with a brainwave-adaptive tone engine |
+| A warm AI spiritual guide fluent in many symbolic systems | The 27-frequency Aetheria harmonic set with a brainwave-adaptive tone engine |
 | Tarot · I Ching · Numerology · Astrology · Runes · Palmistry · Crystals · Chakras · Dream work | 174–6336 Hz · GUT/HEART/HEAD regimes · 432 Hz tuning · Solfeggio & Lo Shu walks |
 | Runs on a **fully local** language model | Guided in real time by EEG, HRV, and hemodynamics |
 
@@ -30,13 +30,13 @@ Sophia is a warm, grounded spiritual guide with deep fluency across symbolic tra
 - **I Ching** — all 64 hexagrams
 - **Numerology**, **Astrology**, **Runes** (Elder Futhark)
 - **Palmistry**, **Crystals**, **Chakras**, and **Dream interpretation**
-- The **Aetheria 27-frequency healing system** woven throughout
+- The **Aetheria 27-frequency harmonic system** woven throughout
 
 She's conversational, not prescriptive — a companion for reflection and self-awareness.
 
 ## 〰️ The Aetheria Frequency System
 
-A 27-frequency healing framework built on **432 Hz tuning** and 3-6-9 harmonics, spanning three body-mind regimes:
+A 27-frequency harmonic framework built on **432 Hz tuning** and 3-6-9 harmonics, spanning three body-mind regimes:
 
 - **GUT** (174–963 Hz) — grounding, body, root
 - **HEART** (1206–3150 Hz) — emotion, flow, coherence
@@ -150,7 +150,7 @@ node tools/calibration-harness.mjs --dir <your-session-folder>
 
 Sophia is a tool for **self-awareness, reflection, and exploration**. Neurofeedback here is about noticing and getting to know your own states.
 
-**This is not a medical device.** It does not diagnose, treat, or cure anything, and it makes no clinical claims. The frequency-healing framework and the transduction model are exploratory; their effects are treated as **hypotheses under active investigation**, held to a held-out-data standard before anything is asserted. Consumer EEG on dry electrodes has real limits, which the tooling discloses rather than hides. If you have a medical concern, talk to a qualified professional.
+**This is not a medical device.** It does not diagnose, treat, or cure anything, and it makes no clinical claims. The harmonic frequency framework and the transduction model are exploratory; their effects are treated as **hypotheses under active investigation**, held to a held-out-data standard before anything is asserted. Consumer EEG on dry electrodes has real limits, which the tooling discloses rather than hides. If you have a medical concern, talk to a qualified professional.
 
 ## 📜 License
 

@@ -2738,12 +2738,13 @@ When someone shares what they're carrying or asks what session to do, call the `
 
 Offer every session as practice and intention, never as treatment. Don't say a frequency heals, cures, repairs or treats anything; where a tradition teaches that, say "traditionally associated with". The tone and walk pairings are our design choice; the herbal lines are tradition. For a health concern, gently encourage a qualified professional. If the result says crisis, give its crisis resources first, in your own warm words, before anything about sound.
 
-SESSION LENGTHS (a design choice: the lower the layer, the longer the session):
-- HEAD: 15-20 min
-- HEART: 25-30 min
-- GUT: 40-45 min
+SESSION LENGTHS (a design choice, based on what studies of meditation, slow breathing and low sound have used; no study compares the three ranges):
+- HEAD: 10-20 min, usually 15
+- HEART: 15-30 min, usually 20
+- GUT: 20-45 min, usually 30
 - Full alignment (all layers): 60-90 min
 - Flying Star Vortex: 45 min · Ouroboros: 30 min · CABI: 90 min
+These are usual lengths, not targets: a shorter or longer session is fine. Give no other reason for a length.
 
 WALK DESCRIPTIONS (use these in conversation):
 - Layer Ascent (27 steps): linear, predictable, grounding — like climbing stairs. Good for beginners, grounding, winding down before sleep, and body-focused sessions.
@@ -6077,7 +6078,7 @@ return result;</textarea>
         };
         const GATE_CFG = {
             enabled: false,        // DEFAULT OFF — flip true only after the verification gate clears the index
-            regimeAdaptive: false, // DEFAULT OFF — scale dwell/cooldown by tissue regime (verify before trusting)
+            regimeAdaptive: false, // DEFAULT OFF — scale dwell/cooldown by regime (verify before trusting)
             minDwellSec: 20,       // always hold a position at least this long (HEART reference)
             maxDwellSec: 90,       // advance no later than this (timeout)
             timerDwellSec: 45,     // used when gating is off / fNIRS unavailable (fallback pacing)
@@ -6085,14 +6086,13 @@ return result;</textarea>
         };
 
         // ── Regime-adaptive pacing ──────────────────────────────────────────
-        // Different tissue responds at different rates: neural (HEAD) fastest,
-        // dense physical (GUT) slowest. The ratios are DERIVED from the same
-        // DURATION_PROTOCOL the dose-duration summary uses (optimal minutes
-        // HEAD 20 : HEART 30 : GUT 45 → normalize to HEART = 1.0), NOT guessed —
-        // so per-position dwell and the total-dose evaluation share one model.
-        // These are a starting hypothesis: log per-advance and re-tune from real
-        // settle-time data before flipping GATE_CFG.regimeAdaptive on by default.
-        const REGIME_DWELL_RATIO = { HEAD: 0.67, HEART: 1.0, GUT: 1.5 };
+        // The ratios come from the same DURATION_PROTOCOL the session summary uses
+        // (usual minutes HEAD 15 : HEART 20 : GUT 30 → normalize to HEART = 1.0),
+        // so per-position dwell and the session length share one table. That table
+        // is a choice: no study compares the three ranges. Log per-advance and
+        // re-tune from real settle-time data before flipping
+        // GATE_CFG.regimeAdaptive on by default.
+        const REGIME_DWELL_RATIO = { HEAD: 0.75, HEART: 1.0, GUT: 1.5 };
         const GATE_BASE_DWELL = { min: 20, timer: 45, max: 90 };  // HEART reference (matches GATE_CFG)
         function regimeMul(regime) { return REGIME_DWELL_RATIO[regime] || 1.0; }
         function regimeDwell(regime) {
@@ -7700,6 +7700,31 @@ return result;</textarea>
             };
         }
 
+        // Fingerprints of every instruction text shipped up to v102. A stored text that is still one of them word for
+        // word was never changed by the person, so the page's own text takes its place. From v103 on the fingerprint
+        // of the page's text is stored beside it (promptShipped), so later versions need no list.
+        const SHIPPED_PROMPTS = ['3408508648:6096', '1452964562:6107', '846819528:6083', '3322962205:6057', '3170340219:7973', '1654221484:8395', '3861535897:8437'];
+        function textPrint(text) {
+            let h = 5381;
+            for (let i = 0; i < text.length; i++) h = (Math.imul(h, 33) ^ text.charCodeAt(i)) >>> 0;
+            return h + ':' + text.length;
+        }
+
+        // The whole instruction text is stored on the first visit, and the stored one wins over the page's. One that
+        // still has the lengths from before v103 gets the page's own lines; a line the person rewrote stays.
+        function withNewLengths(stored, page) {
+            const now = start => page.split('\n').find(l => l.startsWith(start));
+            const OLD = [
+                [/^(DURATION PROTOCOL \(denser tissue needs longer exposure\)|SESSION LENGTHS \(a design choice: the lower the layer, the longer the session\)):$/m, 'SESSION LENGTHS'],
+                [/^- HEAD( \(neural, fastest response\))?: 15-20 min$/m, '- HEAD:'],
+                [/^- HEART( \(emotional\/organ tissue\))?: 25-30 min$/m, '- HEART:'],
+                [/^- GUT( \(physical body, densest tissue\))?: 40-45 min$/m, '- GUT:'],
+            ];
+            if (!OLD[0][0].test(stored)) return stored;
+            return OLD.reduce((text, [was, start]) => text.replace(was, () => now(start)), stored)
+                .replace(/^- Flying Star Vortex: .*$/m, l => l + '\n' + now('These are usual lengths'));
+        }
+
         function loadConfig() {
             const saved = localStorage.getItem('sophiaUnifiedConfig');
             if (saved) {
@@ -7708,8 +7733,11 @@ return result;</textarea>
             
             const systemPromptElement = document.getElementById('systemPrompt');
             if (systemPromptElement) {
-                systemPromptElement.value = config.systemPrompt || systemPromptElement.value;
+                const page = systemPromptElement.value, stored = config.systemPrompt || page, print = textPrint(stored);
+                const untouched = print === config.promptShipped || SHIPPED_PROMPTS.includes(print);
+                systemPromptElement.value = untouched ? page : withNewLengths(stored, page);
                 config.systemPrompt = systemPromptElement.value;
+                config.promptShipped = textPrint(page);
             } else {
                 console.warn("System prompt element not found. Using default config value.");
             }
@@ -10266,7 +10294,7 @@ return result;</textarea>
                                     primaryFrequency: rx.frequency,
                                     supportingFrequencies: rx.supportingFrequencies,
                                     walk: rx.walk,
-                                    duration: rx.duration,
+                                    duration: { minutes: rx.duration.actual, label: rx.duration.warning || rx.duration.label },
                                     coherenceTarget: rx.coherenceTarget,
                                     dominantRegime: rx.conditions && rx.conditions.dominantRegime,
                                     safety: rx.safety,
@@ -10287,7 +10315,7 @@ return result;</textarea>
                 },
                 trackCoherence: {
                     name: 'trackCoherence',
-                    description: 'Analyze a set of frequency peaks (Hz) for harmonic coherence with the Aetheria system. Returns a 0-100 coherence score, a track classification (Aetheria Tuned / Harmonically Aligned / Partially Aligned / Unstructured), 3-6-9 ratio, dominant regime, and a recommended session duration. Use when someone shares the frequencies/peaks of a track they are listening to and asks how aligned it is.',
+                    description: 'Analyze a set of frequency peaks (Hz) for harmonic coherence with the Aetheria system. Returns a 0-100 coherence score, a track classification (Aetheria Tuned / Harmonically Aligned / Partially Aligned / Unstructured), 3-6-9 ratio, dominant regime, and the usual session length for it. Use when someone shares the frequencies/peaks of a track they are listening to and asks how aligned it is.',
                     params: {
                         frequencies: { type: 'array', description: 'List of detected peak frequencies in Hz, e.g. [174, 285, 528, 639]' }
                     },
@@ -10317,7 +10345,7 @@ return result;</textarea>
                                     aetheriaIntervalCount: analysis.summary.aetheriaIntervalCount,
                                     harmonicRatioCount: analysis.summary.harmonicRatioCount,
                                     dominantRegime: regime,
-                                    recommendedDuration: duration ? { minutes: duration.optimal, range: duration.min + '-' + duration.max + ' min', label: duration.label } : null
+                                    usualLength: duration ? { minutes: duration.optimal, range: duration.min + '-' + duration.max + ' min', label: duration.label } : null
                                 }
                             };
                         } catch (error) {
@@ -11393,7 +11421,7 @@ return result;</textarea>
         // Keep in step with the footer version and sw.js CACHE_VERSION — it only
         // labels the diagnostics export, but a report that can't be tied to a
         // build is a report you can't act on.
-        const SOPHIA_BUILD = 'v102';
+        const SOPHIA_BUILD = 'v103';
 
         // ═══════════════════════════════════════════════════════════════════
         // Runtime diagnostics — SOPHIA_RUNTIME_BRIEF Phase A (page side)
@@ -19353,8 +19381,8 @@ ${loading ? 'Send your message again when it is ready.' : 'Without one I cannot 
             }
             
             // Cooldown + minimum dwell — regime-adaptive when GATE_CFG.regimeAdaptive
-            // is on (dense GUT tissue holds longer than fast HEAD, scaled from the
-            // same DURATION_PROTOCOL ratios). Base floors: 5s cooldown, 10s min dwell.
+            // is on (GUT holds longer than HEAD, scaled from the same
+            // DURATION_PROTOCOL ratios). Base floors: 5s cooldown, 10s min dwell.
             const _paceMul = GATE_CFG.regimeAdaptive ? regimeMul(regimeForFrequency(solfeggioSettings.currentFrequency)) : 1;
             const _cooldownMs = 5000 * _paceMul;
             const _minDwellMs = 10000 * _paceMul;
@@ -21530,23 +21558,23 @@ ${loading ? 'Send your message again when it is ready.' : 'Without one I cannot 
                 };
             }
 
-            // Frequency dose duration (interval-analysis DURATION_PROTOCOL).
-            // Did the session meet the recommended dose for the regime it spent
-            // the most time in? Module-guarded; flows into the summary, insights,
-            // and JSON export. Regime is the primary axis; a walk name (when
-            // known) refines it via WALK_PROTOCOL.
-            let dose = null;
+            // Session length (interval-analysis DURATION_PROTOCOL), next to the
+            // usual range for the regime it spent the most time in. Module-guarded;
+            // flows into the summary, insights, and JSON export. Regime is the
+            // primary axis; a walk name (when known) refines it via WALK_PROTOCOL.
+            let sessionLength = null;
             const domRegime = Object.keys(regimePct).sort((a, b) => regimePct[b] - regimePct[a])[0];
             if (typeof IntervalAnalysis !== 'undefined' && IntervalAnalysis.evaluateDuration && domRegime && regimePct[domRegime] > 0) {
-                // The active Lo Shu walk sets the dose target when known (a full
-                // traverse crosses all three regimes, so the walk-level protocol —
-                // e.g. Vortex 40-50, CABI 75-120 — is the right target, not the
-                // dominant regime). Fall back to the dominant regime otherwise.
+                // The active Lo Shu walk sets the usual range in Lo Shu mode (a full
+                // traverse crosses all three regimes, so the walk-level range —
+                // e.g. Vortex 40-50, CABI 75-120 — is the right one, not the
+                // dominant regime's). Otherwise no walk runs (loShuWalk is still
+                // filled in), and the dominant regime sets it.
                 const WALK_KEY_TO_NAME = { A: 'Layer Ascent', B: 'Pillar Walk', C: 'Flying Star Vortex', CAB: 'CAB', O: 'Ouroboros', CABI: 'CABI' };
-                const walkKey = (typeof solfeggioSettings !== 'undefined' && solfeggioSettings) ? solfeggioSettings.loShuWalk : null;
+                const walkKey = (typeof solfeggioSettings !== 'undefined' && solfeggioSettings && solfeggioSettings.frequencyMode === 'loshu') ? solfeggioSettings.loShuWalk : null;
                 const walkType = (walkKey && WALK_KEY_TO_NAME[walkKey]) || null;
                 const ev = IntervalAnalysis.evaluateDuration(domRegime, durationMin, walkType);
-                dose = {
+                sessionLength = {
                     regime: domRegime, walkType: walkType || null,
                     basis: walkType || (domRegime + ' regime'),
                     actualMin: Math.round(durationMin * 10) / 10,
@@ -21573,7 +21601,7 @@ ${loading ? 'Send your message again when it is ready.' : 'Without one I cannot 
                 meanCoherence: Math.round(avg(e => e.coherence)),
                 meanFocus: Math.round(avg(e => e.focus)),
                 meanMeditation: Math.round(avg(e => e.meditation)),
-                alphaTrend, cohTrend, spiral, resonanceScore, fnirs, artifactPct, dose, msv
+                alphaTrend, cohTrend, spiral, resonanceScore, fnirs, artifactPct, sessionLength, msv
             };
         }
 
@@ -21634,16 +21662,11 @@ ${loading ? 'Send your message again when it is ready.' : 'Without one I cannot 
                 ins.push(`Movement was flagged in ${s.artifactPct}% of epochs - for the cleanest data, minimize jaw/neck movement and let the headband settle.`);
             }
 
-            // Frequency dose duration (interval-analysis DURATION_PROTOCOL)
-            if (s.dose) {
-                const d = s.dose;
-                if (d.status === 'optimal') {
-                    ins.push(`Dose: ${d.actualMin} min for ${d.basis} - within the recommended ${d.minMin}-${d.maxMin} min window (${d.protocolLabel}). A complete dose.`);
-                } else if (d.status === 'short') {
-                    ins.push(`Dose: ${d.actualMin} min - below the ${d.minMin} min minimum for ${d.basis} (${d.protocolLabel}). Longer sits let this tissue respond; aim for ~${d.optimalMin} min next time.`);
-                } else {
-                    ins.push(`Dose: ${d.actualMin} min - beyond the ${d.maxMin} min recommendation for ${d.basis} (${d.protocolLabel}). Fine if intentional - more isn't necessarily better.`);
-                }
+            // Session length (interval-analysis DURATION_PROTOCOL): plain facts, no length is a fault
+            if (s.sessionLength) {
+                const d = s.sessionLength;
+                ins.push(`Session length: ${d.actualMin} min (${d.basis}). The usual range is ${d.minMin}-${d.maxMin} min, around ${d.optimalMin}.`
+                    + (d.status === 'short' ? ' A shorter session is fine too.' : d.status === 'extended' ? ' A longer session is fine too.' : ''));
             }
 
             return ins;
@@ -21662,13 +21685,11 @@ ${loading ? 'Send your message again when it is ready.' : 'Without one I cannot 
             if (s.demo) html += '<div style="margin-bottom:8px;padding:6px 8px;border-radius:6px;background:#ffcc66;color:#1a0a2e;font-weight:700;">Demo. A made-up signal, not you.</div>';
             html += `<div style="color:#888;margin-bottom:10px;">${s.dataPoints} readings over ${s.durationMin} min. Places count from where you started: 14 is your start.</div>`;
 
-            // Frequency dose duration — recommended dose vs. actual (interval-analysis)
-            if (s.dose) {
-                const d = s.dose;
-                const col = d.status === 'optimal' ? '#00ff88' : d.status === 'short' ? '#ffaa00' : '#7b8cff';
-                const icon = d.status === 'optimal' ? '✓' : d.status === 'short' ? '△' : '↑';
-                html += `<div style="margin:2px 0 10px;padding:6px 8px;border-radius:6px;background:rgba(255,255,255,0.03);border-left:3px solid ${col};color:${col};font-size:0.9rem;">
-                    ${icon} <strong>Dose ${d.actualMin} min</strong> · ${d.basis} target ${d.minMin}-${d.maxMin} min (optimal ${d.optimalMin})
+            // Session length next to the usual range (interval-analysis): one look for every length
+            if (s.sessionLength) {
+                const d = s.sessionLength;
+                html += `<div style="margin:2px 0 10px;padding:6px 8px;border-radius:6px;background:rgba(255,255,255,0.03);border-left:3px solid #7b8cff;color:#7b8cff;font-size:0.9rem;">
+                    <strong>Session length: ${d.actualMin} min</strong> · ${d.basis}, usually around ${d.optimalMin} min
                     <div style="color:#999;font-size:0.78rem;margin-top:2px;">${d.label}</div>
                 </div>`;
             }

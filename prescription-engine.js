@@ -30,22 +30,23 @@
 
   function safeRequire(p) { try { return require(p); } catch (e) { return null; } }
 
-  // Session lengths are a design choice: the lower the layer, the longer the session.
+  // Minutes: least, usual, most. Our design choice, based on what studies of meditation, slow breathing
+  // and low sound have used. No study compares the three ranges.
   const DURATION_LABELS = {
-    HEAD: 'HEAD layer — the shortest sessions',
-    HEART: 'HEART layer — middle-length sessions',
-    GUT: 'GUT layer — the longest sessions',
-    FULL_ALIGNMENT: 'All three layers',
-    VORTEX: 'Monastery length — 45 min standard',
-    OUROBOROS: 'Closed loop — complete circuit',
-    CABI: 'Full CABI journey — 110 steps',
+    HEAD: 'A good length for this range',
+    HEART: 'A good length for this range',
+    GUT: 'A good length for this range',
+    FULL_ALIGNMENT: 'All three ranges',
+    VORTEX: 'A good length for this walk',
+    OUROBOROS: 'Closed loop, complete circuit',
+    CABI: 'Full CABI journey, 110 steps',
   };
-  const DURATION_NOTE = 'The lengths are our design choice: the lower the layer, the longer the session.';
+  const DURATION_NOTE = 'The lengths are our design choice, based on what studies of meditation, slow breathing and low sound have used. No study compares the three ranges.';
 
   const DURATION_PROTOCOL = (IA && IA.DURATION_PROTOCOL) || {
-    HEAD:  { min: 15, optimal: 20, max: 30,  label: DURATION_LABELS.HEAD },
-    HEART: { min: 25, optimal: 30, max: 45,  label: DURATION_LABELS.HEART },
-    GUT:   { min: 40, optimal: 45, max: 60,  label: DURATION_LABELS.GUT },
+    HEAD:  { min: 10, optimal: 15, max: 20,  label: DURATION_LABELS.HEAD },
+    HEART: { min: 15, optimal: 20, max: 30,  label: DURATION_LABELS.HEART },
+    GUT:   { min: 20, optimal: 30, max: 45,  label: DURATION_LABELS.GUT },
     FULL_ALIGNMENT: { min: 60, optimal: 75, max: 90, label: DURATION_LABELS.FULL_ALIGNMENT },
     VORTEX: { min: 40, optimal: 45, max: 50, label: DURATION_LABELS.VORTEX },
     OUROBOROS: { min: 25, optimal: 30, max: 40, label: DURATION_LABELS.OUROBOROS },
@@ -69,6 +70,11 @@
     const key = keys.find(k => DURATION_PROTOCOL[k] === proto) ||
       keys.find(k => DURATION_PROTOCOL[k].min === proto.min && DURATION_PROTOCOL[k].optimal === proto.optimal && DURATION_PROTOCOL[k].max === proto.max);
     return (key && DURATION_LABELS[key]) || proto.label || '';
+  }
+
+  // A session under the usual range says what the range is. Short is never a fault.
+  function shortNote(proto, minutes) {
+    return minutes < proto.min ? `The usual range is ${proto.min}-${proto.max} min; a shorter session is fine too.` : null;
   }
 
   function average(arr) { return arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0; }
@@ -204,7 +210,7 @@
       walk_affinity: ['Layer Ascent', 'Pillar Walk'],
       duration_tier: 'GUT',
       tag: 'design',
-      description: 'We begin on 174 Foundation, the lowest tone, and stay in the GUT layer, with the body and the ground, before any emotional work. We suggest longer sessions.'
+      description: 'We begin on 174 Foundation, the lowest tone, and stay in the GUT layer, with the body and the ground, before any emotional work.'
     },
     dissociation: {
       primary: { regime: 'GUT', pos: 1, hz: 174, name: 'Foundation' },
@@ -228,7 +234,7 @@
       walk_affinity: ['Layer Ascent', 'Ouroboros'],
       duration_tier: 'GUT',
       tag: 'design',
-      description: 'When everything feels like too much, we stay in the GUT layer: 528 Love Frequency leads, with 174 Foundation beneath it. Long sessions (45 min or more) give time to slow right down.'
+      description: 'When everything feels like too much, we stay in the GUT layer: 528 Love Frequency leads, with 174 Foundation beneath it. An unhurried session gives time to slow right down.'
     },
     tbi: {
       primary: { regime: 'HEAD', pos: 5, hz: 4920, name: 'Expressive Truth' },
@@ -289,7 +295,7 @@
       walk_affinity: ['Flying Star Vortex', 'Layer Ascent'],
       duration_tier: 'GUT',
       tag: 'design',
-      description: 'For pain that stays, 396 Liberation leads, traditionally associated with letting go, in long GUT sessions (45 min or more).'
+      description: 'For pain that stays, 396 Liberation leads, traditionally associated with letting go, in unhurried GUT sessions.'
     },
     migraines: {
       primary: { regime: 'GUT', pos: 9, hz: 963, name: 'Sri Yantra' },
@@ -301,7 +307,7 @@
       walk_affinity: ['Layer Ascent'],
       duration_tier: 'GUT',
       tag: 'design',
-      description: 'With a migraine, nothing bright: quiet, low volume, gentle GUT tones. 963 Sri Yantra, at the top of the GUT layer, leads, with 174 Foundation and 528 Love Frequency beneath it, in long, quiet sessions. Stop if sound makes it worse.'
+      description: 'With a migraine, nothing bright: quiet, low volume, gentle GUT tones. 963 Sri Yantra, at the top of the GUT layer, leads, with 174 Foundation and 528 Love Frequency beneath it, in quiet, unhurried sessions. Stop if sound makes it worse.'
     },
     plantar_fasciitis: {
       primary: { regime: 'GUT', pos: 1, hz: 174, name: 'Foundation' },
@@ -312,7 +318,7 @@
       walk_affinity: ['Layer Ascent'],
       duration_tier: 'GUT',
       tag: 'design',
-      description: 'A pairing by image: 174 Foundation, the lowest tone, for the body’s own foundation, the feet, in long GUT sessions.'
+      description: 'A pairing by image: 174 Foundation, the lowest tone, for the body’s own foundation, the feet, in unhurried GUT sessions.'
     },
     // ─── DIGESTIVE ───
     gerd: {
@@ -364,7 +370,7 @@
       walk_affinity: ['Layer Ascent'],
       duration_tier: 'GUT',
       tag: 'design',
-      description: 'For winding down: 174 Foundation, the lowest tone, and a slow Layer Ascent that stays in GUT, with no climb to the bright HEAD tones before sleep. Longer sessions (45-60 min) for a full wind-down.'
+      description: 'For winding down: 174 Foundation, the lowest tone, and a slow Layer Ascent that stays in GUT, with no climb to the bright HEAD tones before sleep. Take all the time you like to wind down.'
     },
     // ─── TINNITUS ───
     tinnitus: {
@@ -456,14 +462,14 @@
     if (constraints.availableTime < 20) {
       return {
         walk: 'single_frequency', steps: 1,
-        reason: 'Little time: one tone, held, suits a short session.',
+        reason: 'One tone, held, suits this length.',
         duration: constraints.availableTime
       };
     }
     if (constraints.availableTime < 35) {
       return {
         walk: 'Layer Ascent', steps: 27,
-        reason: 'A short session: Layer Ascent visits all three layers in the least time.',
+        reason: 'Layer Ascent visits all three layers in the least time.',
         duration: Math.min(constraints.availableTime, recommendDuration(dominantRegime).optimal)
       };
     }
@@ -540,7 +546,7 @@
     if (['chronic_pain', 'fnd', 'plantar_fasciitis'].includes(primary)) {
       return {
         walk: 'Layer Ascent', steps: 27,
-        reason: 'For the body: Layer Ascent stays longest in the GUT layer before it climbs, and GUT sessions run longest.',
+        reason: 'For the body: Layer Ascent stays longest in the GUT layer before it climbs.',
         duration: recommendDuration('GUT').optimal
       };
     }
@@ -694,7 +700,7 @@
         frequency: { hz: 528, regime: 'GUT', pos: 5, name: 'Love Frequency' },
         supportingFrequencies: [{ regime: 'GUT', pos: 1, hz: 174, name: 'Foundation' }],
         walk: { name: 'Layer Ascent', steps: 27, reason: 'Nothing specific shared: the standard grounding walk.' },
-        duration: { recommended: proto.optimal, minimum: proto.min, actual, adequate: actual >= proto.min, label: durationLabel(proto), warning: null },
+        duration: { recommended: proto.optimal, minimum: proto.min, actual, adequate: actual >= proto.min, label: durationLabel(proto), warning: shortNote(proto, actual) },
         coherenceTarget: { minimum: 50, optimal: 70, stretch: 85, athenaRequired: !!userInput.constraints.athenaConnected },
         trackFilter: { minimumCoherenceScore: 70, preferredRegime: dr, requiredFrequency: 528, walkOrder: 'Layer Ascent' },
         safety: safety.warnings, contraindicated: safety.contraindicated,
@@ -763,8 +769,7 @@
         actual: actualDuration,
         adequate: durationAdequate,
         label: durationLabel(durationProtocol),
-        warning: !durationAdequate ?
-          `This session is ${actualDuration} min; we suggest at least ${durationProtocol.min} min for it.` : null,
+        warning: shortNote(durationProtocol, actualDuration),
       },
       coherenceTarget,
       trackFilter,
@@ -835,9 +840,7 @@
     // Duration
     if (p.duration.actual != null) {
       explanation += `**Duration:** ${p.duration.actual} minutes. `;
-      explanation += `${p.duration.label}. `;
-      if (p.duration.warning) explanation += `⚠️ ${p.duration.warning} `;
-      if (p.duration.adequate) explanation += `That meets the suggested length. `;
+      explanation += p.duration.warning ? `${p.duration.warning} ` : `${p.duration.label}. `;
       explanation += `${DURATION_NOTE}\n\n`;
     }
 
@@ -938,9 +941,9 @@
     const anx = generatePrescription({ conditions: { active: ['anxiety'], primary: 'anxiety' }, state: { energyLevel: 'good', mood: 'anxious' }, constraints: { availableTime: 45, experience: 'intermediate' } });
     check('anxiety -> Flying Star Vortex', anx.walk.name === 'Flying Star Vortex');
 
-    // Duration: short session flags inadequate for GUT
-    const shortSess = generatePrescription({ conditions: { active: ['chronic_pain'], primary: 'chronic_pain' }, state: { energyLevel: 'good' }, constraints: { availableTime: 22, experience: 'intermediate' } });
-    check('short GUT session flags duration warning', shortSess.duration.adequate === false && !!shortSess.duration.warning);
+    // Duration: a short GUT session says what the usual range is
+    const shortSess = generatePrescription({ conditions: { active: ['chronic_pain'], primary: 'chronic_pain' }, state: { energyLevel: 'good' }, constraints: { availableTime: 18, experience: 'intermediate' } });
+    check('a short GUT session says the usual range', shortSess.duration.adequate === false && /20-45 min; a shorter session is fine/.test(shortSess.explanation));
 
     // Herbal pairing maps correctly
     check('herbal pairing for insomnia', /valerian/.test(getHerbalPairing('insomnia') || ''));

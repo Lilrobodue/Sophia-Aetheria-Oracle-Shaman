@@ -11,9 +11,9 @@
 // worse, would be asserting things about a person; the app frames all readings
 // as self-reflection, not prediction, and this keeps that framing intact.
 
-import { resolveBirthMoment } from './astro-place.js';
-import { buildChart, formatReport } from './astro-chart.js';
-import { extractBirthData, chartToMemory, resonantMemories, findStoredChart } from './astro-memory.js';
+import { resolveBirthMoment } from './astro-place.js?v=105';
+import { buildChart, formatReport } from './astro-chart.js?v=105';
+import { extractBirthData, chartToMemory, resonantMemories, findStoredChart } from './astro-memory.js?v=105';
 
 const HOUSE_SYSTEMS = ['placidus', 'whole', 'equal', 'porphyry'];
 

@@ -1753,42 +1753,49 @@
             .sidebar-overlay.active { display: none; }
         }
     </style>
-    <script src="athena-core.js"></script>
+    <script>
+        // A script that did not arrive is asked for once more by its plain name: an older offline copy may still hold it.
+        addEventListener('error', (e) => {
+            const src = e.target && e.target.tagName === 'SCRIPT' && !e.target.type && e.target.getAttribute('src');
+            if (src && /\.js\?v=\d+$/.test(src) && document.readyState === 'loading') document.write('<scr' + 'ipt src="' + src.split('?')[0] + '"></scr' + 'ipt>');
+        }, true);
+    </script>
+    <script src="athena-core.js?v=105"></script>
     <!-- Aetheria multi-app shared modules (interval-analysis first; prescription-engine depends on it) -->
-    <script src="interval-analysis.js"></script>
-    <script src="prescription-engine.js"></script>
+    <script src="interval-analysis.js?v=105"></script>
+    <script src="prescription-engine.js?v=105"></script>
     <!-- Spiral wave detection: pairwise PLV, phase-lag direction, hemispheric coherence -->
-    <script src="spiral-wave.js"></script>
+    <script src="spiral-wave.js?v=105"></script>
     <!-- Temporal dynamics: Takens attractor reconstruction + fractal/complexity metrics -->
-    <script src="neurodynamics.js"></script>
+    <script src="neurodynamics.js?v=105"></script>
     <!-- Calibration & signal provenance: honest gate + extract-and-disclose -->
-    <script src="aetheria-signal.js"></script>
+    <script src="aetheria-signal.js?v=105"></script>
     <!-- Divination toolset: I Ching (state readout / entropy draw), geomancy,
          tarot, runes, biorhythm, cube walk, bibliomancy. Registers itself into
          the tool registry via window.DIVINATION_TOOLS. -->
-    <script src="divination-core.js"></script>
+    <script src="divination-core.js?v=105"></script>
     <!-- Qi Men Dun Jia: a chart of the moment on the same Lo Shu the walks use -->
-    <script src="qimen-core.js"></script>
+    <script src="qimen-core.js?v=105"></script>
     <!-- Personal baseline for state-mode pivots: IndexedDB store keyed by
          device + montage + time bin, drift and time-of-day reports. Must load
          after divination-core (it hands pivots back to castIChing). -->
-    <script src="baseline-core.js"></script>
+    <script src="baseline-core.js?v=105"></script>
     <!-- Sensor event bus + HRV analysis (used by the Polar H10 wiring below) -->
-    <script src="aetheria-bus.js"></script>
+    <script src="aetheria-bus.js?v=105"></script>
     <!-- One brain reading for both headbands (contact, own start, change, the 27-step ladder), then
          Sophia's numbers and words on top of it. -->
-    <script src="aetheria-reading.js"></script>
-    <script src="sophia-reading.js"></script>
-    <script src="hrv-analysis.js"></script>
+    <script src="aetheria-reading.js?v=105"></script>
+    <script src="sophia-reading.js?v=105"></script>
+    <script src="hrv-analysis.js?v=105"></script>
     <!-- Asked before any words reach a reading, the memory or a model. Same file in every Aetheria app. -->
-    <script src="care.js"></script>
+    <script src="care.js?v=105"></script>
     <!-- Polar H10: driver then wiring. Classic scripts (NOT modules) so they work
          over file:// too; bus/hrv/signal above must load first. -->
-    <script src="polar-h10.js"></script>
-    <script src="polar-wiring.js"></script>
+    <script src="polar-h10.js?v=105"></script>
+    <script src="polar-wiring.js?v=105"></script>
     <!-- Agentic core: tool-use loop + web_search. ES module (bridges into the
          classic app via window.SophiaAgent); reuses the existing inference Worker. -->
-    <script type="module" src="sophia-agent-bootstrap.js"></script>
+    <script type="module" src="sophia-agent-bootstrap.js?v=105"></script>
 </head>
 <body>
     <!-- Disclaimer Modal — shows on every app load -->
@@ -2963,7 +2970,7 @@ CAPABILITIES:
                         </div>
                     </details>
 
-                    <div class="zone-hint" style="padding-bottom: 16px;">Sophia — Aetheria Oracle Shaman · <span id="buildVersionSidebar">v104</span></div>
+                    <div class="zone-hint" style="padding-bottom: 16px;">Sophia — Aetheria Oracle Shaman · <span id="buildVersionSidebar">v105</span></div>
 
                 </section>
 
@@ -2979,7 +2986,7 @@ CAPABILITIES:
                         <span>🔮 Sophia<span class="header-title-long"> - Aetheria Oracle</span></span>
                     </h1>
                     <div class="header-controls">
-                        <span class="build-chip" id="buildVersion">v104</span>
+                        <span class="build-chip" id="buildVersion">v105</span>
                         <button class="btn btn-secondary btn-small btn-icon" id="vizToggleBtn" onclick="toggleVisualizationPanel()" aria-controls="visualizationPanel" aria-expanded="false" title="Live waves, bands and numbers from the headband"><span class="ico">📡</span> Live view</button>
                     </div>
                 </div>
@@ -6534,6 +6541,7 @@ return result;</textarea>
             const input = prompt('What should Sophia remember?');
             if (input && input.trim()) {
                 if (careFirst(input) === 'now') return;
+                if (!db) { showStatus('This browser did not open its storage, so memories are not available now.', 'error'); return; }
                 saveMemory({
                     type: 'personal',
                     content: input.trim(),
@@ -6723,8 +6731,10 @@ return result;</textarea>
             const freqIdx = Math.floor(seededRandom(seed + 10) * AETHERIA_FREQUENCIES.length);
             reading.suggestedFreq = AETHERIA_FREQUENCIES[freqIdx];
 
-            localStorage.setItem('sophiaReadingOfDayDate', dateKey);
-            localStorage.setItem('sophiaReadingOfDay', JSON.stringify(reading));
+            try {
+                localStorage.setItem('sophiaReadingOfDayDate', dateKey);
+                localStorage.setItem('sophiaReadingOfDay', JSON.stringify(reading));
+            } catch (e) { /* full: it is worked out again next time */ }
             return reading;
         }
 
@@ -7102,37 +7112,54 @@ return result;</textarea>
             // Initialize scroll detection
             initializeChatScrollDetection();
 
-            // Initialize IndexedDB first
-            initIndexedDB().then(() => {
-                loadConfig();
-                loadChatHistory();
-                loadUploadedFiles();
-                initializeDefaultTools();
-                initializeVoice();
-                initializeEEG();
-                testConnection();
-                setInterval(updateContextInfo, 3000);
+            // Storage first. If this browser will not open it, Sophia starts without it: no files, no memories.
+            initIndexedDB().catch(error => {
+                console.error('Failed to initialize IndexedDB:', error);
+                return null;
+            }).then(stored => startUp(!!stored));
+        }
 
-                // Update Solfeggio display every 1 second and statistics every 5 seconds
-                setInterval(updateSolfeggioDisplay, 1000);
-                setInterval(updateAdaptationStatistics, 5000);
+        // Each step on its own: one that fails is named in the console and the others still run.
+        function startUp(stored) {
+            const failed = [], later = [];
+            const step = (name, run) => {
+                const fail = error => {
+                    failed.push(name);
+                    console.error(`Start: ${name} failed:`, error);
+                };
+                try { later.push(Promise.resolve(run()).catch(fail)); } catch (error) { fail(error); }
+            };
 
-                // Initialize displays
-                updateNeuroMiniDisplay();
+            step('settings', loadConfig);
+            step('chat', loadChatHistory);
+            step('files', loadUploadedFiles);
+            step('tools', initializeDefaultTools);
+            step('voice', initializeVoice);
+            step('headband', initializeEEG);
+            step('connection', testConnection);
+            setInterval(updateContextInfo, 3000);
 
-                // Reading of the Day
-                renderReadingOfTheDay();
+            // Update Solfeggio display every 1 second and statistics every 5 seconds
+            setInterval(updateSolfeggioDisplay, 1000);
+            setInterval(updateAdaptationStatistics, 5000);
 
-                // Load memory panel
-                renderMemoryPanel();
+            // Initialize displays
+            step('header', updateNeuroMiniDisplay);
 
-                // Models & Licenses panel (static, straight from LOCAL_MODELS)
-                renderModelLicenses();
+            // Reading of the Day
+            step('reading of the day', renderReadingOfTheDay);
 
-                // Tabbed sidebar: restore the last zone and accordion states,
-                // fill every zone's fields from config, keep the header dots live.
-                initZoneUI();
+            // Load memory panel
+            step('memories', renderMemoryPanel);
 
+            // Models & Licenses panel (static, straight from LOCAL_MODELS)
+            step('licenses', renderModelLicenses);
+
+            // Tabbed sidebar: restore the last zone and accordion states,
+            // fill every zone's fields from config, keep the header dots live.
+            step('side panel', initZoneUI);
+
+            step('model settings', () => {
                 // Restore server preset UI
                 if (config.serverPreset) {
                     const presetEl = document.getElementById('serverPreset');
@@ -7142,55 +7169,40 @@ return result;</textarea>
                 // Restore inference mode UI
                 const infModeEl = document.getElementById('inferenceMode');
                 if (infModeEl && config.inferenceMode) infModeEl.value = config.inferenceMode;
+            });
 
-                // Initialize local inference engine
-                initLocalInference();
+            // Initialize local inference engine
+            step('local model', initLocalInference);
 
-                // Comprehensive cleanup on page unload
-                window.addEventListener('beforeunload', () => {
-                    // Stop all intervals
-                    if (solfeggioSettings.adaptationTimer) clearInterval(solfeggioSettings.adaptationTimer);
+            // Comprehensive cleanup on page unload
+            // ('beforeunload' also fires for a tap on 988 or a mail link, while the page stays.)
+            window.addEventListener('pagehide', (e) => {
+                if (e.persisted) return;   // kept for Back
+                // Stop all intervals
+                if (solfeggioSettings.adaptationTimer) clearInterval(solfeggioSettings.adaptationTimer);
 
-                    // Stop audio
-                    stopCurrentFrequency();
-                    if (solfeggioSettings.audioContext && solfeggioSettings.audioContext.state !== 'closed') {
-                        solfeggioSettings.audioContext.close().catch(() => {});
-                    }
+                // Stop audio
+                stopCurrentFrequency();
+                if (solfeggioSettings.audioContext && solfeggioSettings.audioContext.state !== 'closed') {
+                    solfeggioSettings.audioContext.close().catch(() => {});
+                }
 
-                    // Terminate inference worker
-                    if (typeof localInference !== 'undefined' && localInference.worker) {
-                        localInference.worker.terminate();
-                    }
+                // Terminate inference worker
+                if (typeof localInference !== 'undefined' && localInference.worker) {
+                    localInference.worker.terminate();
+                }
 
-                    // Disconnect EEG
-                    if (typeof eegIntegration !== 'undefined' && eegIntegration.isConnected) {
-                        try { eegIntegration.disconnect(); } catch(e) {}
-                    }
+                // Disconnect EEG
+                if (typeof eegIntegration !== 'undefined' && eegIntegration.isConnected) {
+                    try { eegIntegration.disconnect(); } catch(e) {}
+                }
+            });
 
-                    // Clear large arrays
-                    if (typeof chatHistory !== 'undefined') chatHistory.length = 0;
-                    if (typeof uploadedFiles !== 'undefined') uploadedFiles.length = 0;
-                    if (typeof currentFiles !== 'undefined') currentFiles.length = 0;
-                });
+            step('screen', optimizeForDevice);
 
-                optimizeForDevice();
-            }).catch(error => {
-                console.error('Failed to initialize IndexedDB:', error);
-                showStatus('Storage initialization failed', 'error');
-
-                // Fallback to localStorage only
-                loadConfig();
-                loadChatHistory();
-                loadUploadedFiles();
-                initializeDefaultTools();
-                initializeVoice();
-                initializeEEG();
-                testConnection();
-                setInterval(updateContextInfo, 3000);
-                renderReadingOfTheDay();
-                initZoneUI();
-
-                optimizeForDevice();
+            if (!stored) showStatus('This browser did not open its storage, so files and memories are not available now. Reload the page to try again.', 'error');
+            else Promise.allSettled(later).then(() => {
+                if (failed.length) showStatus(`Something did not start (${failed.join(', ')}). Reload the page to try again.`, 'error');
             });
         }
 
@@ -7303,7 +7315,7 @@ return result;</textarea>
             }
             
             // Save the preference
-            localStorage.setItem('sophiaUnifiedConfig', JSON.stringify(config));
+            try { localStorage.setItem('sophiaUnifiedConfig', JSON.stringify(config)); } catch (e) { if (!silent) throw e; }
         }
 
         function updateManualSettings() {
@@ -7708,10 +7720,20 @@ return result;</textarea>
                 .replace(/^- Flying Star Vortex: .*$/m, l => l + '\n' + now('These are usual lengths'));
         }
 
+        // Saved text that cannot be read is put aside under '…Unread' before anything writes over it.
+        function readSaved(key) {
+            const raw = localStorage.getItem(key);
+            if (!raw) return null;
+            try { return JSON.parse(raw); } catch (error) {
+                try { localStorage.setItem(key + 'Unread', raw); } catch (e) {}
+                throw error;
+            }
+        }
+
         function loadConfig() {
-            const saved = localStorage.getItem('sophiaUnifiedConfig');
+            const saved = readSaved('sophiaUnifiedConfig');
             if (saved) {
-                config = {...config, ...JSON.parse(saved)};
+                config = {...config, ...saved};
             }
             
             const systemPromptElement = document.getElementById('systemPrompt');
@@ -7782,10 +7804,11 @@ return result;</textarea>
         }
 
         function loadChatHistory() {
-            const saved = localStorage.getItem('sophiaUnifiedHistory');
+            const saved = readSaved('sophiaUnifiedHistory');
             if (saved) {
-                chatHistory = JSON.parse(saved);
+                chatHistory = saved;
                 chatHistory.forEach(msg => {
+                    if (typeof msg.content !== 'string') msg.content = msg.content == null ? '' : JSON.stringify(msg.content);   // an answer that never came
                     if (msg.role !== 'system') {
                         addMessageToUI(msg.role, msg.role === 'user' ? msg.content : replyHTML(msg.content));
                     }
@@ -11406,7 +11429,7 @@ return result;</textarea>
         // Keep in step with the footer version and sw.js CACHE_VERSION — it only
         // labels the diagnostics export, but a report that can't be tied to a
         // build is a report you can't act on.
-        const SOPHIA_BUILD = 'v104';
+        const SOPHIA_BUILD = 'v105';
 
         // ═══════════════════════════════════════════════════════════════════
         // Runtime diagnostics — SOPHIA_RUNTIME_BRIEF Phase A (page side)
@@ -15300,7 +15323,8 @@ Use this data to personalize your response. Comment on their current state when 
         // 'now': the card is up and the words go nowhere: no reading, no cast, no memory, no model.
         // 'maybe': go on, with one quiet line above the answer.
         function careFirst(text) {
-            const kind = typeof careCheck === 'function' ? careCheck(text) : null;
+            if (typeof careCheck !== 'function') { showNotWhole(); return 'now'; }   // the check did not arrive: nothing typed goes anywhere
+            const kind = careCheck(text);
             if (kind === 'now') showCare();
             return kind;
         }
@@ -15479,7 +15503,7 @@ ${loading ? 'Send your message again when it is ready.' : 'Without one I cannot 
             if (!message && currentFiles.length === 0) return;
 
             const care = careFirst(message);
-            if (care === 'now') { input.value = ''; return; }
+            if (care === 'now') { if (careUp()) input.value = ''; return; }
             const turn = careCount;   // if the card comes up after this, this turn is cut off
 
             // Nothing can answer yet: say so, keep what was typed, and send nothing anywhere.
@@ -23758,6 +23782,23 @@ Please give me a natural, warm sleep report with insights about my sleep quality
             for (const t of ['click', 'keyup']) document.addEventListener(t, () => setTimeout(fit, 0));   // small again once the message is sent
         }
     })();
+        window.sophiaWhole = true;   // this script ran to its end
+    </script>
+    <script>
+        // Part of Sophia did not arrive (a dropped connection just after an update). Plain words, a person to call, a reload.
+        // On its own, so that it works when the script above stopped.
+        function showNotWhole() {
+            if (document.getElementById('notWhole')) return;
+            const bar = document.createElement('div');
+            bar.id = 'notWhole';
+            bar.setAttribute('role', 'alert');
+            bar.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:10090;background:#2a1030;color:#fff;border:2px solid #ff6b9d;border-radius:12px;padding:14px;font-size:1rem;line-height:1.5;text-align:center;';
+            bar.innerHTML = 'Sophia did not load completely, so nothing you write is sent. Check your connection and reload.<br>' +
+                'If you are thinking about ending your life, call or text <a href="tel:988" style="color:#ffb3d1;">988</a> (US), or your local emergency number.<br>' +
+                '<button type="button" onclick="location.reload()" style="margin-top:8px;min-height:44px;padding:8px 22px;border-radius:10px;border:0;background:#ff6b9d;color:#1a0820;font-size:1rem;font-weight:700;">Reload</button>';
+            document.body.appendChild(bar);
+        }
+        window.addEventListener('load', () => { if (!window.sophiaWhole || typeof careCheck !== 'function') showNotWhole(); });
     </script>
 </body>
 </html>

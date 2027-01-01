@@ -1,5 +1,8 @@
 // Sophia Oracle — Service Worker for true offline PWA
-const CACHE_VERSION = 'sophia-v104';
+const CACHE_VERSION = 'sophia-v105';
+// Every script is asked for with its version (?v=105), here, in index.html and in the modules' imports. The page comes
+// from the network and the scripts from this cache, so without it a new page would run on the last version's scripts.
+// test-one-version.js checks that the three agree.
 
 // The bare shell — if any of THESE fail the install is pointless, so they're
 // the atomic core. Everything else is best-effort (see EXTRA_URLS).
@@ -7,7 +10,7 @@ const CORE_URLS = [
   './',
   './index.html',
   './manifest.json',
-  './care.js',            // the crisis-words check: the page must never run without it
+  './care.js?v=105',            // the crisis-words check: the page must never run without it
 ];
 
 // All local assets the app needs to run fully offline after first load:
@@ -15,38 +18,38 @@ const CORE_URLS = [
 // missing file can't abort the whole precache (cache.addAll is all-or-nothing).
 const EXTRA_URLS = [
   // EEG / analysis modules (classic scripts)
-  './athena-core.js',
+  './athena-core.js?v=105',
   // The brain reading: contact, shares, change from your start, the 27
-  './aetheria-reading.js',
-  './sophia-reading.js',
-  './interval-analysis.js',
-  './prescription-engine.js',
-  './spiral-wave.js',
-  './neurodynamics.js',
+  './aetheria-reading.js?v=105',
+  './sophia-reading.js?v=105',
+  './interval-analysis.js?v=105',
+  './prescription-engine.js?v=105',
+  './spiral-wave.js?v=105',
+  './neurodynamics.js?v=105',
   // Calibration & provenance + sensor stack
-  './aetheria-signal.js',
-  './aetheria-bus.js',
-  './hrv-analysis.js',
-  './sensor-base.js',
-  './polar-h10.js',
-  './polar-wiring.js',
+  './aetheria-signal.js?v=105',
+  './aetheria-bus.js?v=105',
+  './hrv-analysis.js?v=105',
+  './sensor-base.js?v=105',
+  './polar-h10.js?v=105',
+  './polar-wiring.js?v=105',
   // Divination toolset (I Ching, geomancy, tarot, runes, cube walk, bibliomancy)
-  './divination-core.js',
-  './qimen-core.js',
+  './divination-core.js?v=105',
+  './qimen-core.js?v=105',
   // Personal baseline store for state-mode pivots (device+montage keyed)
-  './baseline-core.js',
+  './baseline-core.js?v=105',
   // Agentic core — ES modules. The bootstrap is loaded by the page; the others
   // are pulled in by its import graph, so they need caching in their own right
   // or the loop goes missing on an offline cold start.
-  './sophia-agent-bootstrap.js',
-  './agent-core.js',
-  './tools/web-search.js',
-  './tools/astrology.js',
+  './sophia-agent-bootstrap.js?v=105',
+  './agent-core.js?v=105',
+  './tools/web-search.js?v=105',
+  './tools/astrology.js?v=105',
   // astrology_report's own module graph (offline natal charts — no ephemeris files)
-  './tools/astro-place.js',
-  './tools/astro-chart.js',
-  './tools/astro-memory.js',
-  './tools/astro-ephemeris.js',
+  './tools/astro-place.js?v=105',
+  './tools/astro-chart.js?v=105',
+  './tools/astro-memory.js?v=105',
+  './tools/astro-ephemeris.js?v=105',
   // EEG analysis tool (standalone page, works offline)
   './transduction-solver.html',
   // Icons
@@ -56,15 +59,18 @@ const EXTRA_URLS = [
   './icons/icon-maskable-512.png',
 ];
 
+// From the site itself, never the browser's older copy (the site lets browsers keep a file for ten minutes).
+const fresh = (url) => new Request(url, { cache: 'reload' });
+
 // Install: pre-cache the shell (atomic) + all local assets (best-effort).
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_VERSION).then(async (cache) => {
-      await cache.addAll(CORE_URLS); // must succeed
+      await cache.addAll(CORE_URLS.map(fresh)); // must succeed
       // Best-effort: cache each extra asset individually so a single 404
       // (e.g. an icon not generated yet) doesn't sink the rest.
       await Promise.all(EXTRA_URLS.map((url) =>
-        cache.add(url).catch((err) => console.warn('SW precache skipped', url, err && err.message))
+        cache.add(fresh(url)).catch((err) => console.warn('SW precache skipped', url, err && err.message))
       ));
     })
   );
@@ -121,13 +127,9 @@ self.addEventListener('fetch', (event) => {
   // Cache-first for static assets (icons, manifest)
   if (event.request.mode === 'navigate' || url.pathname.endsWith('.html')) {
     event.respondWith(
-      fetch(event.request).then((response) => {
-        if (response.ok) {
-          const clone = response.clone();
-          caches.open(CACHE_VERSION).then((cache) => cache.put(event.request, clone));
-        }
-        return response;
-      }).catch(() => caches.match(event.request) || caches.match('./index.html'))
+      // Not kept here: the offline page and its scripts come from the install, as one matching set.
+      fetch(event.request, { cache: 'no-cache' })
+        .catch(() => caches.match(event.request, { ignoreSearch: true }).then((kept) => kept || caches.match('./index.html')))
     );
     return;
   }
@@ -144,9 +146,8 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       }).catch(() => {
-        if (event.request.mode === 'navigate') {
-          return caches.match('./index.html');
-        }
+        // No connection, and not under this version: the copy of the last version is better than none.
+        return caches.match(event.request, { ignoreSearch: true }).then((kept) => kept || Response.error());
       });
     })
   );

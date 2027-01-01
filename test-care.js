@@ -41,6 +41,6 @@ const ok = checks('care');
   setup(true); ok(/call or text 988/.test(page.run(`buildMessages('hi')[0].content`)), 'every model is told what to do as well');
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   ok((html.match(/For reflection only\. In crisis\? Call or text <a href="tel:988">988<\/a>/g) || []).length === 2, 'one quiet line by the chat box and one by the cast question');
-  ok(/'\.\/care\.js'/.test(sw), 'and it works offline');
+  ok(/CORE_URLS = \[[^\]]*'\.\/care\.js\?v=\d+'/.test(sw), 'and it works offline');
   ok.done();
 })();

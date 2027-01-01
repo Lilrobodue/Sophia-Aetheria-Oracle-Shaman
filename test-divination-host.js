@@ -25,7 +25,7 @@ ok(/currentEEGData = event\.detail;\s*(\/\/[^\n]*\n\s*)*pushDivinationFrame\(eve
    'pushDivinationFrame is called from the EEG data handler');
 ok(html.includes('Object.assign(defaultTools, window.DIVINATION_TOOLS || {});'),
    'divination tools are merged into defaultTools');
-ok(html.includes('<script src="divination-core.js"></script>'), 'sidecar is loaded by index.html');
+ok(/<script src="divination-core\.js\?v=\d+"><\/script>/.test(html), 'sidecar is loaded by index.html');
 ok(html.includes('divinationProvenanceHTML(toolResult)'), 'provenance line is rendered on tool results');
 ok(html.includes('divinationProvenanceFromJSON(e.result)'), 'provenance line reaches the agentic path');
 // A top-level `const` in a classic script is NOT a window property, so the

@@ -120,7 +120,7 @@ function openPage({ reduced = false } = {}) {
     indexedDB: { open: () => ({}) }, addEventListener() {}, removeEventListener() {}, dispatchEvent() { return true; }, IntersectionObserver: class { observe() {} }, ResizeObserver: class { observe() {} }, MutationObserver: class { observe() {} }, caches: undefined,
   };
   context.window = context.self = context.globalThis = context; vm.createContext(context);
-  for (const m of html.slice(0, start).matchAll(/<script src="([^"]+)"><\/script>/g)) {
+  for (const m of html.slice(0, start).matchAll(/<script src="([^"?]+)(?:\?[^"]*)?"><\/script>/g)) {
     const f = path.join(ROOT, m[1]); if (/^https?:/.test(m[1]) || !fs.existsSync(f)) continue;
     vm.runInContext(fs.readFileSync(f, 'utf8'), context, { filename: m[1] });
   }

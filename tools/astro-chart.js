@@ -8,7 +8,7 @@
 import {
   norm360, angleDiff, centuriesTT, nutation, allBodies,
   ascendantMC, greenwichSiderealTime,
-} from './astro-ephemeris.js';
+} from './astro-ephemeris.js?v=105';
 
 const D2R = Math.PI / 180, R2D = 180 / Math.PI;
 const sin = x => Math.sin(x * D2R), cos = x => Math.cos(x * D2R), tan = x => Math.tan(x * D2R);

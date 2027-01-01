@@ -10,9 +10,9 @@
 // The inference Worker is reused as-is (via the passed llmCall wrapping
 // workerGenerate); we never load a second copy of the model.
 
-import { ToolRegistry, runAgent } from './agent-core.js';
-import { webSearchTool } from './tools/web-search.js';
-import { astrologyTool } from './tools/astrology.js';
+import { ToolRegistry, runAgent } from './agent-core.js?v=105';
+import { webSearchTool } from './tools/web-search.js?v=105';
+import { astrologyTool } from './tools/astrology.js?v=105';
 
 // web_search works with NO proxy by default (Wikipedia + Crossref + Europe PMC,
 // browser-native). Set window.SOPHIA_SEARCH_PROXY = 'http://127.0.0.1:8787' only

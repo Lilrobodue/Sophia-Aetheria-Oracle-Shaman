@@ -28,6 +28,7 @@ if (!bus) { console.error('polar-wiring: AetheriaBus not loaded'); return; }
 
 var FRESH_MS = 5000;          // H10 HR counts as "current" for this long
 var CALIB_WINDOW_MS = 20000;  // gather beats this long, then run the gate
+var SILENT_MS = 4000;         // longer without a beat than this is a hole in the record, not a late packet
 
 var h10 = new PolarH10(bus);
 
@@ -37,6 +38,8 @@ var State = {
   lastHR: null,
   lastHRt: 0,
   sessionRR: [],            // all accepted R-R (ms) this session — raw, sacred
+  hrvRR: [],                // the same beats for the HRV window, with every silence in between marked
+  _lastRRt: 0,
   _calibRR: [],
   _calibStart: 0,
   calibration: null,        // CalibrationResult from the gate
@@ -47,7 +50,7 @@ var State = {
   isFresh: function () { return this.connected && this.lastHR != null && (now() - this.lastHRt) < FRESH_MS; },
 
   reset: function () {
-    this.sessionRR = []; this._calibRR = []; this._calibStart = 0;
+    this.sessionRR = []; this.hrvRR = []; this._lastRRt = 0; this._calibRR = []; this._calibStart = 0;
     this.calibration = null; this.hrv = null; this._lastHrvAt = 0;
     this.processor = (window.AetheriaSignal && window.AetheriaSignal.makeProcessor)
       ? window.AetheriaSignal.makeProcessor('polar_h10', { streamId: 'polar' })
@@ -60,7 +63,8 @@ var State = {
       source: 'polar_h10',
       lastHR: this.lastHR,
       beats: this.sessionRR.length,
-      hrv: this.hrv ? { time: this.hrv.time, freq: this.hrv.freq } : null
+      hrv: this.hrv ? { time: this.hrv.time, freq: this.hrv.freq } : null,
+      note: 'freq.coherence is the share of the rhythm in one wave, 0 to 1. freq.coherenceRatio is that share divided by the rest (HeartMath\'s way): it has no upper end, so do not read it as a percentage.'
     };
   },
   finalizeProvenance: function () { return this.processor ? this.processor.finalize() : null; }
@@ -84,6 +88,12 @@ bus.subscribe('Aetheria_RR', function (p) {
 
   if (p.rr_ms != null && isFinite(p.rr_ms)) {
     State.sessionRR.push(p.rr_ms);
+    // A silence is time that passed. It goes in as one beat far too long to be one, so the last 64 seconds are
+    // really the last 64: before, beats from before a gap of minutes were read together with those after it.
+    var quiet = State._lastRRt ? now() - State._lastRRt - p.rr_ms : 0;
+    State._lastRRt = now();
+    if (quiet > SILENT_MS) State.hrvRR.push(quiet);
+    State.hrvRR.push(p.rr_ms);
     if (State.processor) State.processor.push({ rr: p.rr_ms });
 
     // Calibration gate: collect the opening window, then judge once.
@@ -98,7 +108,7 @@ bus.subscribe('Aetheria_RR', function (p) {
     // Recompute HRV at most ~once/sec (cheap, but no need to thrash).
     if (window.HRVAnalysis && (now() - State._lastHrvAt) > 1000) {
       State._lastHrvAt = now();
-      State.hrv = window.HRVAnalysis.analyze(State.sessionRR);
+      State.hrv = window.HRVAnalysis.analyze(State.hrvRR);
       updateHRVDisplay(State.hrv);
     }
   }
@@ -110,12 +120,26 @@ bus.subscribe('Aetheria_State', function (p) {
   if (p.type === 'sensor_status' && p.sensor && p.sensor.indexOf('Polar') !== -1) {
     State.status = p.status;
     State.connected = (p.status === 'streaming');
+    if (!State.connected) dropHeartNumbers();
     updateStatusUI(p.status);
   }
   if (p.type === 'log' && p.logType === 'error') {
     console.warn(p.message);
   }
 });
+
+// A strap that has gone quiet has no heart numbers. Never leave the last ones standing.
+function dropHeartNumbers() {
+  if (!State.hrv) return;
+  State.hrv = null;
+  updateHRVDisplay(null);
+}
+setInterval(function () {
+  if (State.hrv && !State.isFresh()) {
+    dropHeartNumbers();
+    var hr = document.getElementById('polarHrValue'); if (hr) hr.textContent = '— BPM';
+  }
+}, 2000);
 
 function runGate() {
   if (!window.AetheriaSignal) return;
@@ -152,9 +176,13 @@ function updateHRVDisplay(hrv) {
   if (!el) return;
   if (hrv && hrv.time) {
     var parts = ['RMSSD ' + hrv.time.rmssd + ' ms', 'SDNN ' + hrv.time.sdnn + ' ms'];
-    if (hrv.freq) parts.push('coherence ' + hrv.freq.coherence);
+    // Coherence needs 64 clean seconds. Until then say so, rather than show a number that means nothing.
+    parts.push(hrv.freq ? 'coherence ' + hrv.freq.coherence : 'coherence: no reading yet, it needs a steady minute');
     el.textContent = parts.join(' · ');
     el.style.display = 'block';
+  } else if (!hrv) {
+    el.textContent = '';
+    el.style.display = 'none';
   }
 }
 

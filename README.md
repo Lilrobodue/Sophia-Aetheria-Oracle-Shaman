@@ -6,7 +6,7 @@
 
 Sophia began as a chat interface to an oracle. She has since grown into a complete, self-contained **spiritual guidance + biofeedback platform**: a divination oracle, the 27-frequency Aetheria healing system with an EEG-adaptive tone engine, and an honest neuroscience toolkit that reads a Muse headband and a Polar heart-rate strap to help you find — and learn to recognize — your own coherent states.
 
-Everything runs client-side in a single-page PWA. Your brainwaves, your heart data, your readings, and your conversations never leave your device.
+Everything runs client-side in a single-page PWA. Your brainwaves, your heart data, your readings, and your conversations never leave your device. The one exception is yours to make: if you connect a model on a server, what you write is sent there.
 
 ---
 
@@ -60,8 +60,8 @@ Sophia connects directly to consumer biosensors over Web Bluetooth — no apps, 
 - **Polar H10** — true R-R intervals for HR and HRV ([polar-h10.js](polar-h10.js))
 
 **Live analysis modules** (all pure, dependency-free JavaScript)
-- **HRV** ([hrv-analysis.js](hrv-analysis.js)) — RMSSD, SDNN, pNN50, LF/HF, and HeartMath-style coherence from real R-R
-- **Spiral-wave / traveling-wave** ([spiral-wave.js](spiral-wave.js)) — phase-locking (PLV) matrix, front↔back wave direction, hemispheric coherence ratio
+- **HRV** ([hrv-analysis.js](hrv-analysis.js)) — RMSSD, SDNN, pNN50, LF/HF, and coherence over the last 64 clean seconds, from real R-R
+- **Spiral-wave / traveling-wave** ([spiral-wave.js](spiral-wave.js)) — which sensors keep step beyond chance (what a shared reference or mains hum cannot fake), front↔back wave direction; the raw PLV and hemispheric ratio are still recorded
 - **Neurodynamics** ([neurodynamics.js](neurodynamics.js)) — Takens-embedding attractor + fractal/complexity metrics
 - **Signal calibration & provenance** ([aetheria-signal.js](aetheria-signal.js)) — an honest signal-quality gate and full processing provenance (what's raw vs. recovered vs. interpolated) so no measurement is taken on faith
 - **fNIRS-driven pacing** — a settledness axis from hemodynamics that gates dwell/advance
@@ -135,6 +135,8 @@ node tools/calibration-harness.mjs --dir <your-session-folder>
 | `hrv-analysis.js` | Time- and frequency-domain HRV |
 | `spiral-wave.js` · `neurodynamics.js` | Traveling-wave & nonlinear-dynamics EEG analysis |
 | `aetheria-signal.js` | Signal calibration gate + provenance |
+| `aetheria-reading.js` · `sophia-reading.js` | The headband reading: contact, band shares, change from your own start, the place on the 27. No signal, no reading |
+| `care.js` | When someone writes that they want to die: checked before any reading, cast, memory or model. While its card is up, a reply still on its way is dropped: not shown, not read aloud, not kept |
 | `interval-analysis.js` · `prescription-engine.js` | Harmonic coherence, session lengths, the session guide |
 | `aetheria-bus.js` | Event bus linking sensors to the app |
 | `transduction-solver.html` | Biological frequency-transduction model |

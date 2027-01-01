@@ -96,6 +96,13 @@ function firstTimestamp(file) {
   const t = new Date(line.split(',')[0]).getTime();
   return isNaN(t) ? null : t;
 }
+// Which reading made a file. 2: bands from raw microvolts. No such column: the old one (decibels on a Muse 2, the
+// driver's own estimate on an Athena). They are different scales, so one run never pools them.
+function readingOf(file) {
+  const [head, first = ''] = fs.readFileSync(file, 'utf8').split('\n');
+  const i = head.split(',').map(s => s.trim()).indexOf('reading_version');
+  return (i >= 0 && +first.split(',')[i]) || 1;
+}
 function discover(dir) {
   const files = fs.readdirSync(dir).filter(f => f.toLowerCase().endsWith('.csv'));
   const sessions = files.filter(f => /session/i.test(f) && !/baseline/i.test(f)).map(f => path.join(dir, f));
@@ -126,7 +133,7 @@ function discoverMSV(dir) {
     if (j && j.sessionSummary && j.sessionSummary.msv) {
       const t = new Date(j.timestamp || (j.session && j.session.firstReading) || 0).getTime();
       // Carry the aligned per-window stream too (Muse+Polar on one grid) when present.
-      sessions.push({ file: f, t: isNaN(t) ? null : t, msv: j.sessionSummary.msv, timeline: Array.isArray(j.timeline) ? j.timeline : null });
+      sessions.push({ file: f, reading: j.readingVersion || 1, t: isNaN(t) ? null : t, msv: j.sessionSummary.msv, timeline: Array.isArray(j.timeline) ? j.timeline : null });
     }
     if (j && j.kind === 'sophia_rest_baseline' && j.msv) {
       const t = new Date(j.capturedAt || 0).getTime();
@@ -308,12 +315,17 @@ function aggregate(sb, sessionRecs, mode, baselineSource) {
 // ── main ─────────────────────────────────────────────────────────────────────
 function main() {
   const args = parseArgs(process.argv.slice(2));
-  const { sessions, baselines } = discover(args.dir);
+  let { sessions, baselines } = discover(args.dir);
+  const reading = Math.max(1, ...sessions.map(readingOf)), found = sessions.length;
+  sessions = sessions.filter(s => readingOf(s) === reading);
+  baselines = baselines.filter(b => readingOf(b.file) === reading);
+  if (sessions.length < found) console.log(`\n${found - sessions.length} older session(s) left out: they were measured on another scale (reading ${reading} is used here).`);
   console.log(`\nCross-session calibration harness — ${sessions.length} session(s), ${baselines.length} baseline(s) in ${args.dir}\n`);
   if (!sessions.length) { console.log('No *session*.csv files found. Point --dir at your session folder.'); return; }
 
   const sb = makeSolverSandbox();
   const msvExports = discoverMSV(args.dir);
+  msvExports.sessions = msvExports.sessions.filter(s => s.reading === reading);
   if (msvExports.sessions.length) console.log(`  (MSV: ${msvExports.sessions.length} session export(s), ${msvExports.baselines.length} baseline vector(s) found)\n`);
   const recs = [];
   for (const file of sessions) {

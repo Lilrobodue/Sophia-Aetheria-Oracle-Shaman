@@ -10,6 +10,20 @@
  *   2. Phase-lag direction     — front<->back traveling-wave direction (L/R)
  *   3. Hemispheric coherence   — inter-hemispheric / ipsilateral PLV ratio
  *
+ * What these three cannot tell: a single two-second window always gives some
+ * "phase locking". Four sensors of plain noise score about .14 in gamma and
+ * .26 in alpha, one hum or one shared reference on every sensor scores up to
+ * 1.0, and "hemispheric-dominant" comes up in a third of all noise windows.
+ * So the numbers above are recorded as they always were, and beside them:
+ *
+ *   4. Beyond chance           — how steadily two sensors keep a LAG over the
+ *                                last 45 looks, chance taken off. 0 = nothing
+ *                                beyond chance, 1 = always the same lag. Only
+ *                                the lagged part counts, so noise, hum, muscle
+ *                                or a reference that reaches both sensors at
+ *                                the same moment gives nothing. This is what
+ *                                is shown and spoken about.
+ *
  * Phase extraction note:
  *   We build a band-limited *analytic* signal directly in the frequency
  *   domain (FFT -> keep only the band's positive-frequency bins, doubled
@@ -193,6 +207,61 @@
     return phaseDiff > 0 ? 'front-to-back' : 'back-to-front';
   }
 
+  // ---- Beyond chance: lagged phase locking over many looks -----------------
+
+  var BEYOND_N = 512, BEYOND_KEEP = 45, BEYOND_MIN = 20;
+  // Gamma stops at 45 Hz here: mains hum sits at 50 or 60 Hz and is the same on every sensor.
+  var BEYOND_BINS = { theta: [8, 16], alpha: [16, 26], beta: [26, 60], gamma: [60, 90] };   // half-hertz steps
+
+  // One look: for every pair and frequency step, the lagged part of the cross-spectrum, -1..1.
+  function lagLook(channels) {
+    var F = {}, c, i, k;
+    for (c = 0; c < 4; c++) {
+      var x = channels[CHANNELS[c]], o = x.length - BEYOND_N, re = new Float64Array(BEYOND_N), im = new Float64Array(BEYOND_N), m = 0;
+      for (i = 0; i < BEYOND_N; i++) m += x[o + i];
+      m /= BEYOND_N;
+      for (i = 0; i < BEYOND_N; i++) re[i] = (x[o + i] - m) * (0.5 - 0.5 * Math.cos(TWO_PI * i / BEYOND_N));
+      fft(re, im, false);
+      F[CHANNELS[c]] = { re: re, im: im };
+    }
+    var power = function (f, a, b) { var s = 0; for (var q = a; q <= b; q++) s += f.re[q] * f.re[q] + f.im[q] * f.im[q]; return s / (b - a + 1); };
+    var out = CHANNEL_PAIRS.map(function (p) {
+      var A = F[p.a], B = F[p.b], u = new Float64Array(90);
+      for (k = 8; k < 90; k++) {
+        var n = Math.sqrt((A.re[k] * A.re[k] + A.im[k] * A.im[k]) * (B.re[k] * B.re[k] + B.im[k] * B.im[k]));
+        u[k] = n > 0 ? (A.im[k] * B.re[k] - A.re[k] * B.im[k]) / n : 0;
+      }
+      return u;
+    });
+    // Power at 43-45 Hz and at 32-38 Hz: see humIn.
+    out.skirt = CHANNELS.map(function (ch) { return [power(F[ch], 86, 90), power(F[ch], 64, 76)]; });
+    return out;
+  }
+
+  // Strong mains hum spills into gamma, and reaches the sensors with slightly different lags, which would look
+  // like the halves working together. A brain, plain noise and a tight jaw are all flat or falling there (under
+  // 1.5 dB in every test); hum makes it rise (4 to 7 dB on a real, worn headband). Then gamma cannot be read, nor
+  // beta, where the same leak reaches down to on that recording.
+  function humIn(looks) {
+    var rise = CHANNELS.map(function (_, c) { var hi = 0, lo = 0; looks.forEach(function (l) { hi += l.skirt[c][0]; lo += l.skirt[c][1]; }); return lo > 0 ? 10 * Math.log(hi / lo) / Math.LN10 : 0; }).sort(function (a, b) { return b - a; });
+    return rise[1] > 2.5;
+  }
+
+  // Pooled over the given pairs. Products of two different looks only (sum squared less the squares), so
+  // chance averages out to nothing instead of adding up.
+  function beyond(looks, pairs, band) {
+    if (looks.length < BEYOND_MIN) return null;
+    var num = 0, den = 0, b = BEYOND_BINS[band];
+    pairs.forEach(function (p) {
+      for (var k = b[0]; k < b[1]; k++) {
+        var s = 0, s2 = 0, sa = 0;
+        for (var i = 0; i < looks.length; i++) { var u = looks[i][p][k]; s += u; s2 += u * u; sa += Math.abs(u); }
+        num += s * s - s2; den += sa * sa - s2;
+      }
+    });
+    return den > 0 ? Math.sqrt(Math.max(0, num / den)) : 0;
+  }
+
   // ---- 2D traveling-wave vector --------------------------------------------
   // The 4 electrodes form a rough rectangle (x = right+, y = front+). Fitting a
   // planar phase gradient across them yields an actual propagation direction and
@@ -268,7 +337,31 @@
     this.minSamples = opts.minSamples || 256;  // need >=1 s to be meaningful
     // Band used for the directional (front<->back) read-out.
     this.directionBand = opts.directionBand || 'alpha';
+    this.reset();
   }
+
+  // Forget the looks gathered so far (a new headband, or the headband was off).
+  SpiralWaveAnalyzer.prototype.reset = function () { this._looks = []; this._lookAt = -Infinity; this._lastWave = null; };
+
+  // Take one look a second and answer for the last 45. null until 20 are in.
+  SpiralWaveAnalyzer.prototype._beyondChance = function (channels, now) {
+    if (now - this._lookAt >= 950 && CHANNELS.every(function (c) { return channels[c].length >= BEYOND_N; })) {
+      if (now - this._lookAt > 10000) this._looks = [];        // a long gap: start again
+      this._lookAt = now;
+      this._looks.push(lagLook(channels));
+      if (this._looks.length > BEYOND_KEEP) this._looks.shift();
+    }
+    var L = this._looks, ready = L.length >= BEYOND_MIN, hum = ready && humIn(L);
+    var out = { version: 1, looks: L.length, need: BEYOND_MIN, ready: ready, hum: hum, pairs: {}, halves: {}, frontBack: {}, strongest: null };
+    BAND_NAMES.forEach(function (b) {
+      var get = function (pairs) { return hum && (b === 'gamma' || b === 'beta') ? null : beyond(L, pairs, b); };
+      CHANNEL_PAIRS.forEach(function (p, i) { (out.pairs[p.name] = out.pairs[p.name] || {})[b] = get([i]); });
+      out.halves[b] = get([0, 1]);        // left with right: AF7-AF8, TP9-TP10
+      out.frontBack[b] = get([2, 3]);     // front with back, same side: AF7-TP9, AF8-TP10
+      if (out.halves[b] != null && (!out.strongest || out.halves[b] > out.halves[out.strongest])) out.strongest = b;
+    });
+    return out;
+  };
 
   // channels: { AF7:[..], AF8:[..], TP9:[..], TP10:[..] } raw sample arrays.
   // Returns the full spiral-metric object, or null if there isn't enough data.
@@ -384,6 +477,7 @@
       hcr: hcr,
       dominantBand: dominantBand,
       travelingWave: travelingWave,
+      beyondChance: this._beyondChance(channels, nowTs),
     };
   };
 
@@ -419,10 +513,22 @@
       hcr: hcrOut,
       dominant_band: result.dominantBand,
       traveling_wave: result.travelingWave || null,
+      // New in this version: the same question with chance, hum and shared reference taken off (0..1).
+      beyond_chance: summarizeBeyond(result.beyondChance),
     };
   };
 
+  function summarizeBeyond(b) {
+    if (!b || !b.ready) return null;
+    var r2 = function (x) { return x == null ? null : Math.round(x * 100) / 100; }, halves = {}, frontBack = {};
+    BAND_NAMES.forEach(function (n) { halves[n] = r2(b.halves[n]); frontBack[n] = r2(b.frontBack[n]); });
+    return { version: b.version, looks: b.looks, hum: b.hum, halves: halves, front_back: frontBack };
+  }
+
   // Expose constants for the UI layer.
+  // From this value on it is worth saying out loud. Noise, hum, jaw and shared reference never passed .27 in 500 minutes.
+  SpiralWaveAnalyzer.CLEAR = 0.3;
+  SpiralWaveAnalyzer.beyondWord = function (v) { return v == null ? 'no reading' : v >= 0.3 ? 'clearly beyond chance' : v >= 0.2 ? 'a little beyond chance' : 'no more than chance'; };
   SpiralWaveAnalyzer.BANDS = BANDS;
   SpiralWaveAnalyzer.BAND_NAMES = BAND_NAMES;
   SpiralWaveAnalyzer.CHANNEL_PAIRS = CHANNEL_PAIRS;

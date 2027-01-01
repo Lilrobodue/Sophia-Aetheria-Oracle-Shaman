@@ -56,6 +56,9 @@ const env = {
     addMessageToUI: (role, content) => ui.push({ kind: 'message', role, content }),
     updateStreamingMessage: (id, content) => { bubble.content = content; },
     finalizeStreamingMessage: () => { bubble.finalised = true; ui.push({ kind: 'bubble', content: bubble.content }); },
+    // The care card has not come up in this turn (test-card-wins.js has the turns where it does).
+    careCount: 0,
+    cutOff: (turn) => turn !== 0,
     // Consume-once, same as the app: reading it clears it.
     consumePendingReasoningHTML: () => { const r = pendingReasoning; pendingReasoning = ''; return r; },
     document: {
@@ -87,7 +90,9 @@ const src = [
     between('function syncToolsEnabled() {', 'catch (e) { return false; }\n        }'),
     between('function withSpokenTurn(messages, spoken) {', 'return out;\n        }'),
     between('function followUpPromptFor(toolName, toolResult, spoken) {', "in your response.';\n        }"),
-    between('async function processResponse(response, streamId = null) {', '\n        }\n\n        // One fixed element id'),
+    between('function escHTML(s) {', "'&#39;');\n        }"),
+    between("const REPLY_TAGS = '", 'such as &mdash;\n        }'),
+    between('async function processResponse(response, streamId = null, turn = careCount) {', '\n        }\n\n        // One fixed element id'),
     'return { processResponse, syncToolsEnabled, agentOnlyToolsEnabled, withSpokenTurn, followUpPromptFor };',
 ].join('\n');
 

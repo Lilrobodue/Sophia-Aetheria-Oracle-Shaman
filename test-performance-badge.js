@@ -6,6 +6,8 @@
  * lookup wanted stopped existing after the first 3 s tick, the lookup returned
  * null, and the code wrote its own 'Auto-detecting...' fallback back in, forever.
  * exportChat() recorded that placeholder as the model in every export.
+ *
+ * "Remote API" also needs a real address: with only the example one the app ships with, nothing is answering.
  */
 const fs=require('fs'), vm=require('vm');
 const html=fs.readFileSync(require('path').join(__dirname,'index.html'),'utf8');
@@ -15,6 +17,7 @@ function grab(n){let i=js.indexOf('function '+n+'(');if(i<0)i=js.indexOf('async 
  if(i<0)throw new Error('missing '+n);let d=0,st=false;
  for(let k=i;k<js.length;k++){if(js[k]==='{'){d++;st=true}else if(js[k]==='}'){d--;if(st&&d===0)return js.slice(i,k+1)}}}
 
+const mine='https://mine.example/v1/chat/completions', example='https://YOUR-LINK.lmstudio.ai/v1/chat/completions';
 const LOCAL_MODELS={'agent-lite':{id:'LiquidAI/LFM2.5-1.2B-Instruct-ONNX',name:'LFM2.5-1.2B-Instruct — Agent Lite',download:'~0.8 GB'}};
 function mk(over){
   const els={forceWasm:{checked:over.forceWasm||false}};
@@ -22,7 +25,7 @@ function mk(over){
     document:{getElementById:id=>els[id]||null},
     localInference:over.li, config:over.config||{}, out:{}};
   ctx.global=ctx;vm.createContext(ctx);
-  vm.runInContext(grab('describeActiveModel')+'\nout.d=describeActiveModel();',ctx);
+  vm.runInContext(['shouldUseLocal','isExampleUrl','modelIsSet','describeActiveModel'].map(grab).join('\n')+'\nout.d=describeActiveModel();',ctx);
   return ctx.out.d;
 }
 let fail=0;const ok=(c,m)=>{console.log((c?'  ok   ':'  FAIL ')+m);if(!c)fail++;};
@@ -33,8 +36,9 @@ const cases=[
  ['no WebGPU at all',  {li:{ready:true,webgpuAvailable:false}}, /· WASM$/],
  ['loading',           {li:{loading:true,webgpuAvailable:true}}, /^⏳ Loading LFM2\.5-1\.2B-Instruct…$/],
  ['load failed',       {li:{failed:true,error:'OOM',webgpuAvailable:true}}, /^⚠️ .* failed to load$/],
- ['idle, remote named',{li:{},config:{remoteModel:'gemma-4-e4b-it'}}, /^Remote · gemma-4-e4b-it$/],
- ['idle, remote unnamed',{li:{},config:{}}, /^Remote API$/],
+ ['idle, remote named',{li:{},config:{remoteModel:'gemma-4-e4b-it',serverUrl:mine}}, /^Remote · gemma-4-e4b-it$/],
+ ['idle, remote unnamed',{li:{},config:{serverUrl:mine}}, /^Remote API$/],
+ ['idle, example address',{li:{},config:{serverUrl:example}}, /^No model loaded$/],
  ['idle, local-only mode',{li:{},config:{inferenceMode:'local'}}, /^No model loaded$/],
 ];
 for(const [label,over,re] of cases){

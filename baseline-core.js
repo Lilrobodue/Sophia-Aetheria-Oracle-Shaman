@@ -22,7 +22,10 @@
 (function (global) {
 'use strict';
 
-const SCHEMA = 1;
+/* 2: band shares now come from raw microvolts on both headbands. Schema 1 casts used decibels (Muse 2) or the
+ * driver's own estimate (Athena), so their arousal is on another scale. They stay stored and exported, but are
+ * never pooled with the new ones. */
+const SCHEMA = 2;
 
 /* ========================================================== PURE MATH ==== */
 
@@ -332,14 +335,15 @@ const Baseline = {
   async getBaselineFor(db, when) {
     const { deviceId, montage } = this.deviceIdentity();
     const timeBin = timeBinFor(when || Date.now(), this.config.binScheme);
-    const entries = await this.load(db);
+    const all = await this.load(db);
+    const entries = all.filter(e => e.schema === SCHEMA);
     const sel = selectBaseline(entries, {
       deviceId, montage, timeBin,
       minSamplesPooled: this.config.minSamplesPooled,
       minSamplesBinned: this.config.minSamplesBinned,
       windowSize: this.config.windowSize
     });
-    return Object.assign(sel, { deviceId, montage, timeBin });
+    return Object.assign(sel, { deviceId, montage, timeBin, older: all.length - entries.length });
   },
 
   /* Call after any EEG cast, whichever mode was used — entropy casts still
@@ -366,8 +370,8 @@ const Baseline = {
              castArousal: entry.castArousal, castCV: entry.castCV };
   },
 
-  async drift(db) { return driftReport(await this.load(db)); },
-  async bins(db)  { return binReport(await this.load(db)); },
+  async drift(db) { return driftReport((await this.load(db)).filter(e => e.schema === SCHEMA)); },
+  async bins(db)  { return binReport((await this.load(db)).filter(e => e.schema === SCHEMA)); },
 
   async status(db) {
     const sel = await this.getBaselineFor(db);

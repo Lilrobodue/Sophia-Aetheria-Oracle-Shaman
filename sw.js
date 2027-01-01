@@ -1,5 +1,5 @@
 // Sophia Oracle — Service Worker for true offline PWA
-const CACHE_VERSION = 'sophia-v101';
+const CACHE_VERSION = 'sophia-v102';
 
 // The bare shell — if any of THESE fail the install is pointless, so they're
 // the atomic core. Everything else is best-effort (see EXTRA_URLS).
@@ -7,6 +7,7 @@ const CORE_URLS = [
   './',
   './index.html',
   './manifest.json',
+  './care.js',            // the crisis-words check: the page must never run without it
 ];
 
 // All local assets the app needs to run fully offline after first load:
@@ -15,6 +16,9 @@ const CORE_URLS = [
 const EXTRA_URLS = [
   // EEG / analysis modules (classic scripts)
   './athena-core.js',
+  // The brain reading: contact, shares, change from your start, the 27
+  './aetheria-reading.js',
+  './sophia-reading.js',
   './interval-analysis.js',
   './prescription-engine.js',
   './spiral-wave.js',

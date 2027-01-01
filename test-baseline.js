@@ -167,8 +167,14 @@ function mockDB() {
   ok(typeof st.provenanceLine === 'string' && st.provenanceLine.length > 5, 'provenance line renders');
   console.log('  provenance line:', st.provenanceLine);
 
+  // Schema 1 casts were measured on another scale (decibels, or the driver's estimate): kept, never pooled with these.
+  db._rows.slice(0, 5).forEach(r => { r.schema = 1; });
+  B._cache = null;
+  const after = await B.getBaselineFor(db);
+  ok(after.older === 5 && !after.ready, 'casts from the old scale do not count: 12 with 5 older ones among them is not a baseline yet');
+
   const json = JSON.parse(await B.exportJSON(db));
-  ok(json.count === db._rows.length && json.schema === 1, 'export well formed');
+  ok(json.count === db._rows.length && json.schema === 2, 'export well formed, the older casts still in it');
   const cleared = await B.reset(db);
   ok(cleared.cleared >= 0 && db._rows.length === 0, 'reset wipes');
 

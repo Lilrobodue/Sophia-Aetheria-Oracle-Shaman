@@ -10,6 +10,7 @@ let fail = 0;
 const ok = (c, m) => { if (!c) { console.log('  FAIL: ' + m); fail++; } };
 
 /* ---------------------------------------------- lift the block out of the HTML */
+globalThis.senseReady = () => false;      // her sense has its own test: test-sense.js
 const html = fs.readFileSync('./index.html', 'utf8');
 const START = '// DIVINATION (divination-core.js) — host-side wiring';
 const END   = '// END DIVINATION';
@@ -85,11 +86,15 @@ console.log('--- Tool budget advice ---');
   ok(appOn + divOn > tiny.max, 'and honestly exceeds the tiny-model budget rather than pretending otherwise');
   ok(html.includes('id="toolBudgetNote"'), 'the sidebar note element exists');
   // Both sets of newly-opted-out tools must be released from any saved state.
+  // Since her sense (v105) a long list costs a local model nothing, so these ship on; the saved "off" is let go once.
   const migration = html.slice(html.indexOf("const TOOL_DEFAULTS_VERSION"), html.indexOf("// Update enabled states"));
+  const nowOn = (html.match(/const NOW_ON = \[([^\]]*)\]/) || [])[1] || '';
+  ok(/NOW_ON\s*\.forEach\(k => \{ delete toolsState\[k\]; \}\)/.test(migration), 'and it lets go of every tool in the list NOW_ON');
   ok(/localStorage\.getItem\('sophiaToolDefaults'\)/.test(migration), 'the one-time defaults migration is present');
   ['calculator', 'textAnalysis', 'dataProcessor', 'imageInfo', 'audioAnalysis'].forEach(k =>
-     ok(migration.includes(`'${k}'`), 'migration releases ' + k));
-  ok(/Object\.keys\(window\.DIVINATION_TOOLS \|\| \{\}\)/.test(migration), 'migration releases the divination tools too');
+     ok(nowOn.includes(`'${k}'`), 'migration releases ' + k));
+  ok(Object.keys(T).every(k => T[k].enabled || nowOn.includes(`'${k}'`)), 'migration releases the divination tools too');
+  ok(!/web_search/.test(nowOn), 'the web search is not among them: it sends words out of this device');
   ok(/updateToolsIndicator\(\);\s*\/\/ local vs remote/.test(html),
      'switching inference mode re-advises');
 }

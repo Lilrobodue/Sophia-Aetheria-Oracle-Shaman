@@ -58,6 +58,7 @@ const env = {
     finalizeStreamingMessage: () => { bubble.finalised = true; ui.push({ kind: 'bubble', content: bubble.content }); },
     // The care card has not come up in this turn (test-card-wins.js has the turns where it does).
     careCount: 0,
+    senseReady: () => false, turnSense: { move: 'talk', note: '', used: false },     // her sense has its own test: test-sense.js
     cutOff: (turn) => turn !== 0,
     // Consume-once, same as the app: reading it clears it.
     consumePendingReasoningHTML: () => { const r = pendingReasoning; pendingReasoning = ''; return r; },

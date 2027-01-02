@@ -1789,6 +1789,12 @@
     <script src="hrv-analysis.js?v=105"></script>
     <!-- Asked before any words reach a reading, the memory or a model. Same file in every Aetheria app. -->
     <script src="care.js?v=105"></script>
+    <script src="sophia-meanings.js?v=105"></script>
+    <script src="sophia-safety.js?v=105"></script>
+    <script src="sophia-sense.js?v=105"></script>
+    <script src="sophia-feel.js?v=105"></script>
+    <script src="sophia-ear.js?v=105"></script>
+    <script src="sophia-counts.js?v=105"></script>
     <!-- Polar H10: driver then wiring. Classic scripts (NOT modules) so they work
          over file:// too; bus/hrv/signal above must load first. -->
     <script src="polar-h10.js?v=105"></script>
@@ -2388,6 +2394,10 @@
                             <!-- How many can be on at once — filled by updateToolsIndicator(),
                                  which sizes the advice to the model actually in use. -->
                             <div id="toolBudgetNote" style="font-size: 0.8rem; color: #aaa4b4; margin-bottom: 8px; line-height: 1.5;"></div>
+                            <label style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-weight: normal; line-height: 1.5;">
+                                <input type="checkbox" id="sophiaRiffs" checked onchange="localStorage.setItem('sophiaRiffs', this.checked ? 'on' : 'off')">
+                                Let Sophia reach for a tool by herself when the moment calls for it
+                            </label>
                             <div class="tool-list" id="toolList">
                                 <!-- Tools will be populated here -->
                             </div>
@@ -2426,14 +2436,15 @@
                     <div style="margin-top: 6px;">
                         <label style="font-weight: normal; font-size: 0.9rem; color: #00ff88;">
                             Choose a model:
-                                <select id="localModelPicker" onchange="onLocalModelChange()" style="display: block; width: 100%; margin-top: 4px;">
+                                <select id="localModelPicker" onchange="onLocalModelChange(true)" style="display: block; width: 100%; margin-top: 4px;">
                                 <optgroup label="🌸 Warm Voice — Oracle & Heart">
                                     <option value="e2b">Gemma 4 E2B — Warm + Vision + Tools (~3.2 GB, 10GB+ RAM)</option>
+                                    <option value="lfm3">LFM3 1.7B — Quick + Warm (~1.1 GB, 4GB+ RAM)</option>
                                     <option value="e4b">Gemma 4 E4B — Warm Deep (~5.1 GB, 16GB+ RAM)</option>
                                 </optgroup>
                                 <optgroup label="🔧 Agent Mode — Tools & Structured Work">
-                                    <option value="agent-qwen-mini">Qwen3.5 0.8B — Agent Mini + Vision (~0.6 GB, native tools)</option>
-                                    <option value="agent-qwen">Qwen3.5 2B — Agent + Vision (~1.5 GB, native tools)</option>
+                                    <option value="agent-qwen-mini">Qwen3.5 0.8B — Agent Mini + Vision (~0.7 GB, native tools)</option>
+                                    <option value="agent-qwen">Qwen3.5 2B — Agent + Vision (~1.6 GB, native tools)</option>
                                     <option value="agent-pro">LFM2.5-2.6B — Agent Pro (~1.9 GB, 8GB+ RAM)</option>
                                     <option value="agent-lite">LFM2.5-1.2B-Instruct — Agent Lite (~0.8 GB, any device)</option>
                                     <option value="agent-vision">LFM2.5-VL-1.6B — Agent + Vision (~1.8 GB, 6GB+ RAM)</option>
@@ -6480,6 +6491,10 @@ return result;</textarea>
                     }
                 }
 
+                // What they ask her to remember, in their own words (sophia-sense.js). She says that it goes into her notes, so it does
+                const keep = window.SophiaSense && SophiaSense.toKeep && SophiaSense.toKeep(userMsg);
+                if (keep) await saveMemory({ type: 'personal', content: `They asked you to remember: "${userMsg.replace(/\s+/g, ' ').trim().slice(0, 200)}"`, tags: ['personal', 'asked'], source: 'auto' });
+
                 // Session summary — save every 5 exchanges
                 if (chatHistory.length > 0 && chatHistory.length % 10 === 0) {
                     const lastFew = chatHistory.slice(-6).map(m =>
@@ -6965,12 +6980,13 @@ return result;</textarea>
                     return new Promise((resolve, reject) => {
                         const reader = new FileReader();
                         reader.onload = (e) => {
-                            compressImage(e.target.result, (compressed) => {
+                            compressImage(e.target.result, (compressed, width, height) => {
                                 resolve({
                                     type: 'image',
                                     name: file.name,
                                     data: compressed,
                                     preview: compressed,
+                                    width, height,
                                     size: file.size
                                 });
                             });
@@ -7359,6 +7375,7 @@ return result;</textarea>
             if (!config.autoOptimization) {
                 console.log('📋 Manual mode active - using user-defined settings');
                 applyManualConfiguration();
+                syncModelPickerUI();
                 return;
             }
 
@@ -7412,8 +7429,11 @@ return result;</textarea>
                 deviceName = 'Tablet';
             }
             
-            // Auto-configure based on device capabilities
+            // Auto-configure based on device capabilities. This runs again every time Setup is opened, and it is a guess:
+            // the model that runs or is on its way stays, and then what the person picked in the list.
+            const keep = localInference.ready || localInference.loading ? selectedLocalModel : pickedLocalModel();
             const autoConfig = calculateOptimalSettings(deviceInfo, deviceCategory);
+            if (keep) selectedLocalModel = keep;
             
             // Apply configuration
             applyDeviceConfiguration(autoConfig, deviceInfo, deviceName);
@@ -7496,17 +7516,11 @@ return result;</textarea>
 
             // Defaults by RAM tier — intent-organized:
             //   <4GB  → Spark (Qwen 0.5B)
-            //   4–6   → Agent Lite (LFM2.5-1.2B-Instruct)
-            //   6–10  → Agent + Vision (Qwen3.5 2B)
+            //   4–10  → Quick + Warm (LFM3 1.7B)
             //   10–16 → Warm + Vision (Gemma 4 E2B) ← overall default
             //   16+   → Warm Deep (Gemma 4 E4B)
             //
-            // The 6–10 tier used to be Warm Lite (Gemma 3 1B). With that entry retired
-            // there is no warm-voice model left under 3.2 GB, so this tier gets Qwen3.5
-            // 2B instead: 1.5 GB, minMemory 6, native tool calling and vision. It keeps
-            // the ladder ordered (more capable than the 4–6 tier's Agent Lite, smaller
-            // than the 10–16 tier's E2B) at the cost of an agent voice rather than a
-            // warm one at this tier. Revisit if a small warm model appears.
+            // Below 10 GB LFM3 is the one that answers what was said. Qwen3.5 2B sees pictures and stays one tap away.
             if (effectiveMemory >= 16) {
                 selectedLocalModel = 'e4b';
                 config.contextLength = 32768;
@@ -7523,22 +7537,14 @@ return result;</textarea>
                 config.recommendedModel = 'Gemma 4 E2B — Warm + Vision + Tools (~3.2 GB)';
                 config.memoryBudget = effectiveMemory + 'GB est.';
                 config.features = ['Warm Voice', 'Vision + Audio', 'E2B Quality', 'Image Analysis'];
-            } else if (effectiveMemory >= 6) {
-                selectedLocalModel = 'agent-qwen';
-                config.contextLength = 8192;
-                config.maxTokens = 512;
-                config.modelTier = 'agent-qwen';
-                config.recommendedModel = 'Qwen3.5 2B — Agent + Vision (~1.5 GB)';
-                config.memoryBudget = effectiveMemory + 'GB est. (Agent)';
-                config.features = ['Agent Mode', 'Native Tool Calling', 'Vision', 'Fast'];
             } else if (effectiveMemory >= 4) {
-                selectedLocalModel = 'agent-lite';
-                config.contextLength = 4096;
+                selectedLocalModel = 'lfm3';
+                config.contextLength = effectiveMemory >= 6 ? 8192 : 4096;
                 config.maxTokens = 512;
-                config.modelTier = 'agent-lite';
-                config.recommendedModel = 'LFM2.5-1.2B-Instruct — Agent Lite (~0.8 GB)';
-                config.memoryBudget = effectiveMemory + 'GB est. (Agent)';
-                config.features = ['Agent Mode', 'Tool Calling', 'Structured'];
+                config.modelTier = 'lfm3';
+                config.recommendedModel = 'LFM3 1.7B — Quick + Warm (~1.1 GB)';
+                config.memoryBudget = effectiveMemory + 'GB est.';
+                config.features = ['Warm Voice', 'Quick', 'Her own tools'];
             } else {
                 selectedLocalModel = 'tiny';
                 config.contextLength = 4096;
@@ -7590,7 +7596,7 @@ return result;</textarea>
                     config.modelTier = fit;
                     config.recommendedModel = `${LOCAL_MODELS[fit].name} (Mobile — fits 8GB)`;
                     config.memoryBudget = effectiveMemory + 'GB est. (Mobile GPU)';
-                    config.features = ['Agent Mode', 'Tool Calling', 'Vision', 'Mobile GPU'];
+                    config.features = fit === 'lfm3' ? ['Warm Voice', 'Her own tools', 'Mobile GPU'] : ['Agent Mode', 'Tool Calling', 'Vision', 'Mobile GPU'];
                 }
                 config.features.push('Mobile Optimized');
             }
@@ -9375,7 +9381,7 @@ return result;</textarea>
         }
 
         // The card the user sees in the chat, before Sophia says a word about it.
-        function manualCastCardHTML(kind, result, params) {
+        function manualCastCardHTML(kind, result, params, how = 'cast in the app') {
             const r = result.reading || result.chart || result.walk || result.draw || result.biorhythm || result;
             const title = { iching: '☯ I Ching', tarot: '🃏 Tarot', runes: 'ᚱ Runes', geomancy: '⁘ Geomancy',
                             cube: '🧊 Cube Walk', bibliomancy: '📖 Passage', biorhythm: '📈 Biorhythm',
@@ -9386,7 +9392,7 @@ return result;</textarea>
             // reading — monospace preserves its columns.
             if (kind === 'astrology' && result && result.report) {
                 return `<div style="border-left:3px solid rgba(255,107,157,0.6);padding-left:12px;">` +
-                       `<strong style="color:#ff6b9d;">${title}</strong> <span style="color:#a59fb0;font-size:0.84rem;">· cast in the app, offline</span>` +
+                       `<strong style="color:#ff6b9d;">${title}</strong> <span style="color:#a59fb0;font-size:0.84rem;">· ${how}, offline</span>` +
                        `<pre style="font-family:'JetBrains Mono',monospace;font-size:0.8rem;color:#ddd;white-space:pre-wrap;` +
                        `overflow-x:auto;margin-top:6px;line-height:1.45;">${escHTML(result.report)}</pre></div>`;
             }
@@ -9487,7 +9493,7 @@ return result;</textarea>
                     `<div style="color:#aaa4b4;font-size:0.84rem;">${escHTML(r.source)} · passage ${r.index + 1} of ${r.total}</div>` +
                     `<blockquote style="margin:6px 0 0;padding-left:10px;border-left:2px solid rgba(255,0,85,0.4);color:#ddd;">${escHTML(r.passage)}</blockquote></div>`;
             } else if (kind === 'biorhythm' && r.cycles) {
-                body = `<div style="margin-top:6px;font-size:0.94rem;line-height:1.7;">` +
+                body = `<div style="margin-top:6px;font-size:0.94rem;line-height:1.7;">` + (r.date ? `<div>For ${escHTML(r.date)}</div>` : '') +
                     Object.entries(r.cycles).map(([k, c]) =>
                         `<div><span style="color:#aaa4b4;text-transform:capitalize;">${k}:</span> ` +
                         `<strong style="color:${c.phase === 'critical' ? '#ffcc66' : (c.value > 0 ? '#00ff88' : '#ff6b9d')};">${c.percent}%</strong> ` +
@@ -9499,7 +9505,7 @@ return result;</textarea>
 
             const q = params && params.question;
             return `<div style="border-left:3px solid rgba(255,107,157,0.6);padding-left:12px;">` +
-                   `<strong style="color:#ff6b9d;">${title}</strong> <span style="color:#a59fb0;font-size:0.84rem;">· cast in the app</span>` +
+                   `<strong style="color:#ff6b9d;">${title}</strong> <span style="color:#a59fb0;font-size:0.84rem;">· ${how}</span>` +
                    (q ? `<div style="color:#ccc;font-style:italic;font-size:0.9rem;margin-top:3px;">“${escHTML(q)}”</div>` : '') +
                    body +
                    divinationProvenanceHTML(result) +
@@ -9519,6 +9525,7 @@ return result;</textarea>
         function weaveCastingSession() {
             if (!castingSession.length) return;
             if (!modelIsSet()) { askForModel(); return; }
+            if (sophiaBusy) { showStatus('Sophia is still answering. Try again when she is done.', 'warning'); return; }
 
             // A long evening of casting must not silently overflow the window, and
             // must not silently drop readings either — so trim from the oldest and
@@ -9555,10 +9562,7 @@ return result;</textarea>
                 showStatus(dropped.length + ' older reading(s) left out of the weave to fit the model\'s context — they stay in her memory.', 'warning');
             }
 
-            const input = document.getElementById('messageInput');
-            if (!input) return;
-            input.value = msg;
-            if (typeof sendMessage === 'function') sendMessage();
+            sendWritten(msg, rows.join('\n'));
             if (window.innerWidth <= 768) closeSidebar();
         }
 
@@ -9936,7 +9940,7 @@ return result;</textarea>
                                     };
                             }
                             
-                            return { success: true, result: result };
+                            return { success: true, result: data.source === 'simulation' ? { demo: 'a made-up signal, not you', ...result } : result };
                             
                         } catch (error) {
                             return { success: false, error: error.message };
@@ -10033,6 +10037,7 @@ return result;</textarea>
                                     oscillator.start(context.currentTime);
                                     oscillator.stop(context.currentTime + dur);
                                     keepLoose(oscillator, gainNode);
+                                    oneTone(oscillator, gainNode, freq, dur);
                                 } catch (error) {
                                     throw new Error("Error playing frequency: " + error.message);
                                 }
@@ -10236,7 +10241,7 @@ return result;</textarea>
                                         gamma: Math.round(bandpowers.gamma) + '%'
                                     }
                                 },
-                                instructions: (data.source === 'simulation' ? 'This is the DEMO: a made-up signal, not the person. Say so. ' : '') + reason,
+                                instructions: (data.source === 'simulation' ? 'This is the DEMO: a made-up signal, not a person. ' : '') + reason,
                                 dataSource: data.source || 'live_eeg',
                                 timestamp: new Date(data.timestamp).toLocaleString()
                             };
@@ -10374,6 +10379,12 @@ return result;</textarea>
             // though it is a chart rather than a lot.
             Object.assign(defaultTools, window.QIMEN_TOOLS || {});
 
+            // These shipped off while every tool that was on went into every prompt. Sophia listens first now
+            // (sophia-sense.js), so a long list costs a local model nothing, and she can reach for all of them.
+            // Only the web search stays off: it sends words out of this device.
+            const NOW_ON = ['calculator', 'geomancy_cast', 'biorhythm_calc', 'cube_walk', 'bibliomancy_draw', 'qimen_chart', 'astrology_report', 'dataProcessor', 'textAnalysis', 'imageInfo', 'audioAnalysis'];
+            if (senseReady()) NOW_ON.forEach(k => { if (defaultTools[k]) defaultTools[k] = { ...defaultTools[k], enabled: true }; });
+
             // Load saved tools state
             const savedToolsState = localStorage.getItem('sophiaUnifiedTools');
             
@@ -10384,17 +10395,15 @@ return result;</textarea>
                     // Start with default tools
                     tools = { ...defaultTools };
 
-                    // One-time: these tools' shipped default changed to opt-in (the
+                    // One-time: these tools' shipped default changed (now on; before, opt-in: the
                     // general utilities, and four specialist divination tools that
                     // first shipped all-on). A saved state pins whatever was enabled
                     // at the time — any single toggle rewrites every tool — so drop
                     // just these entries once and let the new defaults through.
                     // Everything the user chooses after this persists normally.
-                    const TOOL_DEFAULTS_VERSION = 'v3-lean-defaults';
+                    const TOOL_DEFAULTS_VERSION = 'v4-she-listens';
                     if (localStorage.getItem('sophiaToolDefaults') !== TOOL_DEFAULTS_VERSION) {
-                        ['calculator', 'textAnalysis', 'dataProcessor', 'imageInfo', 'audioAnalysis']
-                            .concat(Object.keys(window.DIVINATION_TOOLS || {}))
-                            .concat(Object.keys(window.QIMEN_TOOLS || {}))
+                        NOW_ON
                             .forEach(k => { delete toolsState[k]; });
                         localStorage.setItem('sophiaToolDefaults', TOOL_DEFAULTS_VERSION);
                         localStorage.removeItem('sophiaDivinationToolDefaults');   // superseded
@@ -10433,6 +10442,7 @@ return result;</textarea>
                 }
             } else {
                 tools = { ...defaultTools };
+                try { localStorage.setItem('sophiaToolDefaults', 'v4-she-listens'); } catch (e) {}
             }
 
             renderToolList();
@@ -10534,6 +10544,7 @@ return result;</textarea>
                 info = local ? (LOCAL_MODELS[selectedLocalModel] || null) : null;
             } catch (e) { /* called during init, before routing exists */ }
             if (!local) return { max: 20, model: 'remote model', why: 'a big remote model reads a long tool list fine' };
+            if (senseReady()) return { max: Infinity, listens: true, model: (info && info.name) || 'local model', why: 'she listens first' };
             if (info && (info.nativeTools || info.family === 'lfm25')) {
                 return { max: 10, model: info.name || 'local agent model',
                          why: 'it was trained on tool lists, so it holds about ten' };
@@ -10551,13 +10562,18 @@ return result;</textarea>
             if (el) {
                 el.textContent = `${count} on`;
                 el.style.color = over ? '#d4a050' : '';
-                el.title = over
+                el.title = budget.listens ? `${count} on` : over
                     ? `${count} enabled, ${budget.max} recommended for ${budget.model} — ${budget.why}. Turn off what you are not about to use.`
                     : `${count} enabled, ${budget.max} recommended for ${budget.model} — ${budget.why}.`;
             }
 
+            const riffs = document.getElementById('sophiaRiffs');
+            if (riffs) riffs.checked = localStorage.getItem('sophiaRiffs') !== 'off';
             const note = document.getElementById('toolBudgetNote');
-            if (note) {
+            if (note && budget.listens) {
+                note.style.color = '#aaa4b4';
+                note.textContent = `${count} on. Sophia listens first and reaches only for the one that fits. Ask for any of them in your own words; a switch turned off means she won't reach for it unasked.`;
+            } else if (note) {
                 note.style.color = over ? '#d4a050' : '#aaa4b4';
                 note.textContent = over
                     ? `${count} tools on — about ${budget.max} suits ${budget.model} (${budget.why}). Every enabled tool is described to Sophia on every turn, so a long list makes her likelier to reach for the wrong one. Turn off what you are not using.`
@@ -10850,7 +10866,7 @@ return result;</textarea>
                 canvas.height = height;
                 ctx.drawImage(img, 0, 0, width, height);
                 
-                callback(canvas.toDataURL('image/jpeg', 0.9));
+                callback(canvas.toDataURL('image/jpeg', 0.9), img.width, img.height);
             };
             img.src = dataUrl;
         }
@@ -11079,6 +11095,7 @@ return result;</textarea>
                 // architecture, is what runs out in a browser.
                 contextLength: 8192,
                 id: 'onnx-community/gemma-4-E2B-it-ONNX',
+                runtime: '4.4.0', anyEngine: true,
                 name: 'Gemma 4 E2B — Warm + Vision + Tools',
                 params: '~2B effective',
                 download: '~3.2 GB',
@@ -11100,6 +11117,9 @@ return result;</textarea>
                 // architecture, is what runs out in a browser.
                 contextLength: 8192,
                 id: 'onnx-community/gemma-4-E4B-it-ONNX',
+                // The same files on the newer engine: 23 words a second instead of 4 on an RTX 4090, and pictures as well.
+                // `anyEngine`: without a connection the engine that is on the device will do, see engineFor().
+                runtime: '4.4.0', anyEngine: true,
                 name: 'Gemma 4 E4B — Warm Deep',
                 params: '~4.5B effective',
                 download: '~5.1 GB',
@@ -11122,10 +11142,13 @@ return result;</textarea>
                 // Practical WebGPU prompt ceiling — the KV cache, not the
                 // architecture, is what runs out in a browser.
                 contextLength: 4096,
-                id: 'onnx-community/Qwen3.5-0.8B-ONNX',
+                id: 'onnx-community/Qwen3.5-0.8B-ONNX-OPT',      // see agent-qwen
+                was: 'onnx-community/Qwen3.5-0.8B-ONNX',
+                runtime: '4.4.0',
+                temperature: 0.3,      // steadier: it made things up at 0.7
                 name: 'Qwen3.5 0.8B — Agent Mini + Vision',
                 params: '~0.8B',
-                download: '~0.6 GB',
+                download: '~0.7 GB',
                 minMemory: 3,
                 speed: 'Very fast',
                 quality: 'Native tool calling',
@@ -11140,10 +11163,16 @@ return result;</textarea>
                 // Practical WebGPU prompt ceiling — the KV cache, not the
                 // architecture, is what runs out in a browser.
                 contextLength: 8192,
-                id: 'onnx-community/Qwen3.5-2B-ONNX',
+                // The first export of this model had Scan steps in it, which the graphics chip has no way to run: the
+                // prompt went through one word at a time (141 s to the first word on an RTX 4090). Same model, same
+                // size, without them: under 2 s. `was` names the files it replaces; see olderCopy().
+                id: 'onnx-community/Qwen3.5-2B-ONNX-OPT',
+                was: 'onnx-community/Qwen3.5-2B-ONNX',
+                runtime: '4.4.0',
+                temperature: 0.3,      // steadier: it made things up at 0.7
                 name: 'Qwen3.5 2B — Agent + Vision',
                 params: '~2B',
-                download: '~1.5 GB',
+                download: '~1.6 GB',
                 minMemory: 6,
                 speed: 'Fast',
                 quality: 'Native tool calling',
@@ -11210,6 +11239,27 @@ return result;</textarea>
                 category: 'agent',
                 family: 'lfm25',
                 license: { name: 'LFM Open License v1.0', url: 'https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct-ONNX/blob/main/LICENSE' },
+            },
+            'lfm3': {
+                contextLength: 8192,
+                id: 'onnx-community/LFM3-1.7B-ONNX',
+                name: 'LFM3 1.7B — Quick + Warm',
+                params: '~1.7B',
+                download: '~1.1 GB',
+                minMemory: 4,
+                speed: 'Very fast',
+                quality: 'Listens well, short replies',
+                type: 'text-generation',
+                dtype: 'q4f16',
+                category: 'warm',
+                family: 'qwen35',                    // it writes its tool calls the way Qwen 3.5 does
+                runtime: '4.4.0',
+                // Cool, as its makers advise: at 0.7 it named runes that were never drawn. Their repetition penalty is
+                // left out on purpose: it counts the words of the prompt too, and so pushes her away from the very
+                // card she was given.
+                temperature: 0.2,
+                template: { enable_thinking: false },
+                license: { name: 'LFM Open License v1.0', url: 'https://huggingface.co/LiquidAI/LFM3-1.7B/blob/main/LICENSE' },
             },
             'agent-vision': {
                 // Practical WebGPU prompt ceiling — the KV cache, not the
@@ -11339,10 +11389,10 @@ return result;</textarea>
             return m ? parseFloat(m[1]) : Infinity;
         }
 
-        // Best model that fits the mobile ceiling, most capable first. Native tool
-        // callers are preferred so agent mode still works on a phone.
+        // Best model that fits the mobile ceiling, best company first. In trials over the same 22 conversations LFM3 heard
+        // what people said and Qwen3.5 2B repeated itself; Qwen stays for pictures. The page picks the tool, not the model.
         function bestMobileAutoModel() {
-            const preference = ['agent-qwen', 'agent-qwen-mini', 'tiny'];
+            const preference = ['lfm3', 'agent-qwen', 'tiny'];
             return preference.find(k => LOCAL_MODELS[k] && modelDownloadGB(k) <= MOBILE_AUTO_MAX_GB) || 'tiny';
         }
 
@@ -11381,12 +11431,19 @@ return result;</textarea>
             tiny:  "Sophia whispering — runs anywhere, for when you just need a spark.",
         };
 
-        // Active model selection — set by device detection, overridable by user
-        let selectedLocalModel = 'e2b'; // safe default
+        // What the person picked in the list. Only a choice made by hand is kept: after a crash the page puts the small
+        // model there by itself, and nobody should be left with that one on every later visit.
+        const LOCAL_MODEL_PREF_KEY = 'sophiaLocalModel';
+        function pickedLocalModel() {
+            try { const key = localStorage.getItem(LOCAL_MODEL_PREF_KEY); return LOCAL_MODELS[key] ? key : null; } catch (e) { return null; }
+        }
+
+        // Active model selection — set by device detection, overridable by user. While a model runs, it is that one.
+        let selectedLocalModel = pickedLocalModel() || 'e2b'; // safe default
 
         // Fallback when a model key can't be resolved. Small, current, present in the
         // registry — the point is to land somewhere real, not somewhere optimal.
-        const FALLBACK_LOCAL_MODEL = 'agent-lite';
+        const FALLBACK_LOCAL_MODEL = 'lfm3';
 
         // Registry entries get retired between releases (Gemma 3 1B, v76). Any key that
         // outlives its entry — restored UI state, a stale device-detection branch, a
@@ -11519,6 +11576,7 @@ return result;</textarea>
         function friendlyModelName(repoId) {
             for (const key of Object.keys(LOCAL_MODELS)) {
                 if (LOCAL_MODELS[key].id === repoId) return { name: LOCAL_MODELS[key].name, key: key };
+                if (LOCAL_MODELS[key].was === repoId) return { name: LOCAL_MODELS[key].name + ' (older files, used only when the new ones cannot come)', key: null };
             }
             return { name: repoId, key: null };
         }
@@ -11549,7 +11607,7 @@ return result;</textarea>
                     if (!groups.has(repo)) groups.set(repo, { repo, bytes: 0, count: 0, refs: [] });
                     const g = groups.get(repo);
                     g.bytes += bytes; g.count++;
-                    g.refs.push({ cacheName, url: req.url });
+                    g.refs.push({ cacheName, url: req.url, bytes });
                 }
             }
             const out = [...groups.values()].sort((a, b) => b.bytes - a.bytes);
@@ -11595,7 +11653,7 @@ return result;</textarea>
             if (totalEl) totalEl.textContent = formatBytes(total);
 
             listEl.innerHTML = data.groups.map(g => {
-                const live = g.key && g.key === selectedLocalModel && localInference.ready;
+                const live = localInference.ready && g.repo === localInference.files;
                 return `<div style="display:flex; align-items:center; gap:8px; padding:6px 0; border-bottom:1px solid rgba(255,255,255,0.06);">` +
                     `<div style="flex:1; min-width:0;">` +
                         `<div style="color:#fff; overflow:hidden; text-overflow:ellipsis;">${escHTML(g.name)}` +
@@ -11624,7 +11682,7 @@ return result;</textarea>
 
             // Deleting the files under a loaded session leaves the model running on
             // memory it can no longer re-read. Release it first.
-            if (g.key && g.key === selectedLocalModel && localInference.ready) {
+            if ((localInference.ready || localInference.gpuExhausted) && g.repo === localInference.files) {
                 try { await unloadLocalModel(); } catch (e) { /* best effort */ }
             }
 
@@ -11650,7 +11708,7 @@ return result;</textarea>
             if (!confirm('Delete ALL downloaded model weights?\n\n' + files + ' files, ' + formatBytes(total) +
                          '.\nSophia keeps working — models re-download when you next load them.')) return;
 
-            if (localInference.ready) { try { await unloadLocalModel(); } catch (e) {} }
+            if (localInference.ready || localInference.gpuExhausted) { try { await unloadLocalModel(); } catch (e) {} }
 
             let removed = 0;
             const all = data.groups.flatMap(g => g.refs).concat(data.unattributed ? data.unattributed.refs : []);
@@ -11826,6 +11884,9 @@ import {
     AutoTokenizer,
     Gemma4ForConditionalGeneration,
     Qwen3_5ForConditionalGeneration,
+    InterruptableStoppingCriteria,
+    LogitsProcessor,
+    LogitsProcessorList,
     TextStreamer,
     RawImage,
     read_audio,
@@ -12475,6 +12536,7 @@ function postGenDone() {
             generations: genCount,
             tokensThisGen: tokensThisGen,
             promptTokens: lastPromptTokens,
+            inPieces: inPieces,
             msToFirstToken: msToFirstToken >= 0 ? msToFirstToken : null,
         },
     });
@@ -12548,7 +12610,7 @@ function disposeTensor(t, keep) {
 // it back, so the app is told explicitly rather than left to retry into a corpse.
 // This stays deliberately broad — it decides "is the session dead", not why.
 function isGpuExhaustion(msg) {
-    return /out of memory|oom|device is lost|device.*lost|failed to allocate|buffer size|exceeds the limit|createBuffer|mapAsync/i
+    return /out.?of.?(?:\\w+.)?memory|\\boom\\b|insufficient.?memory|maximum memory size|allocation failed|failed to allocate|device.*(?:lost|removed)|buffer size|exceeds the limit|createBuffer|mapAsync/i
         .test(String(msg || ''));
 }
 
@@ -12604,7 +12666,7 @@ function postGenError(err, where) {
     });
     self.postMessage({
         type: 'genError', payload: msg, oom, cause, generations: genCount,
-        tokensThisGen, msSinceDispatch, promptTokens: lastPromptTokens,
+        tokensThisGen, msSinceDispatch, promptTokens: lastPromptTokens, inPieces,
         phase: tokensThisGen === 0 ? 'prefill' : 'decode',
     });
     dispatchStartedAt = 0;
@@ -13268,6 +13330,77 @@ class VLModel {
     }
 }
 
+// A small model can start to go round in circles and then fills its whole reply with it. Three times the same
+// stretch in a row, or the same sentence for the third time, and the reply ends there.
+const stopper = new InterruptableStoppingCriteria();
+// A model that can think first sometimes starts to, unasked, and spends the whole reply on it: the person got
+// nothing at all. Where no thinking was asked for, its marks may not be written.
+function straightAnswer(tokenizer) {
+    try {
+        const marks = ['<think>', '</think>'].map(m => Array.from(tokenizer.encode(m, { add_special_tokens: false }), Number)).filter(ids => ids.length === 1);
+        return marks.length ? { bad_words_ids: marks } : {};
+    } catch (e) { return {}; }
+}
+// Where a sum is to be written down, nothing but figures and signs can be written, and then it ends. Left free, a
+// small model begins to talk about the sum, and gets it wrong.
+let figures = null;
+function onlyASum(tokenizer, m) {
+    if (!figures || figures.tokenizer !== tokenizer) {
+        const ids = new Set(), take = (s) => { for (const i of tokenizer.encode(s, { add_special_tokens: false })) ids.add(Number(i)); };
+        for (let n = 0; n < 1000; n++) { take(String(n)); take(' ' + n); if (n < 100) { take(String(n).padStart(2, '0')); take('.' + String(n).padStart(2, '0')); } if (n < 10) take('00' + n); }
+        for (const s of ['+', '-', '*', '/', '(', ')', '.', ' +', ' -', ' *', ' /', ' (', ' )', '(1', '/100', '100)', ') *', ') /', ')/', ')*', ' ', '=', ' =', 'none']) take(s);
+        const end = [tokenizer.eos_token_id, m.generation_config && m.generation_config.eos_token_id].flat(2).filter(x => x !== undefined && x !== null).map(Number);
+        for (const i of end) ids.add(i);
+        figures = { tokenizer, ids };
+    }
+    const allowed = figures.ids;
+    class Figures extends LogitsProcessor {
+        _call(input_ids, logits) {
+            for (let b = 0; b < input_ids.length; b++) { const d = logits[b].data, kept = []; for (const i of allowed) if (i < d.length) kept.push([i, d[i]]); d.fill(-Infinity); for (const [i, v] of kept) d[i] = v; }
+            return logits;
+        }
+    }
+    const list = new LogitsProcessorList(); list.push(new Figures()); return { logits_processor: list };
+}
+let said = '';
+function inCircles(token) {
+    said += token;
+    // the end of a tool call that never began: whatever follows is noise
+    if (/<[/](?:parameter|function)>/.test(said) && !/<function|<tool_call/.test(said)) return true;
+    if (said.length < 120 || !(/[\\s.,!?]$/.test(said) || /^\\s/.test(token))) return false;
+    for (let n = 24; n <= 240 && n * 6 <= said.length; n += 1) if (said.endsWith(said.slice(-n).repeat(6))) return true;
+    const s = (said.match(/[^.!?\\n]{30,}[.!?]/g) || []).map(x => x.trim()), last = s[s.length - 1];
+    return !!last && s.filter(x => x === last).length >= 12;
+}
+
+// A phone's graphics driver ends any single job that runs for about 25 seconds, and reading a long message was one
+// job. So it is read in pieces, and the model keeps what it has read. The words that come out are the same.
+const PIECE = 256;
+let inPieces = false;
+async function readInPieces(m, inputs) {
+    const ids = inputs.input_ids, mask = inputs.attention_mask, n = ids.dims[1];
+    let past = null;
+    try {
+    for (let end = PIECE; end < n && !stopper.interrupted; end += PIECE) {
+        const got = await m.generate({
+            input_ids: ids.slice(null, [0, end]), attention_mask: mask.slice(null, [0, end]),
+            ...(past ? { past_key_values: past } : {}),
+            max_new_tokens: 1, do_sample: false, return_dict_in_generate: true,
+        });
+        past = got.past_key_values;
+        disposeTensor(got.sequences);
+    }
+    } catch (e) { if (past) await past.dispose(); throw e; }
+    return past;
+}
+async function generateInPieces(m, inputs, options) {
+    const past = await readInPieces(m, inputs);
+    if (stopper.interrupted) { if (past) await past.dispose(); return null; }
+    const out = await m.generate({ ...inputs, ...options, ...(past ? { past_key_values: past } : {}), return_dict_in_generate: true });
+    try { await out.past_key_values.dispose(); } catch (e) {}
+    return out.sequences;
+}
+
 self.onmessage = async (e) => {
     const { type, payload } = e.data;
 
@@ -13362,12 +13495,14 @@ self.onmessage = async (e) => {
         return;
     }
 
+    if (type === 'stop') { stopper.interrupt(); return; }   // the care card came up: nobody will read the rest
     if (type === 'generate') {
+        inPieces = !!payload.inPieces;
         // ── Text-only pipeline mode ──
         if (modelType === 'text-generation') {
             if (!pipe) { self.postMessage({ type: 'genError', payload: 'Model not loaded' }); return; }
             try {
-                tokensThisGen = 0;
+                tokensThisGen = 0; said = ''; stopper.reset();
                 const streamer = new TextStreamer(pipe.tokenizer, {
                     skip_prompt: true,
                     skip_special_tokens: true,
@@ -13375,6 +13510,7 @@ self.onmessage = async (e) => {
                         tokensThisGen++;
                         if (tokensThisGen === 1) noteFirstToken();
                         self.postMessage({ type: 'token', payload: token });
+                        if (inCircles(token) || (payload.only === 'sum' && token.includes('='))) stopper.interrupt();
                     },
                 });
                 // Strip images/audio — text-only model can't use them
@@ -13383,15 +13519,28 @@ self.onmessage = async (e) => {
                     content: m.content,
                 }));
                 await preDispatchSnapshot('text-generation', payload);
-                const out = await pipe(textMessages, {
+                const how = {
                     max_new_tokens: payload.max_new_tokens,
                     temperature: payload.temperature,
                     do_sample: payload.temperature > 0,
                     streamer,
+                    stopping_criteria: stopper,
+                    ...(payload.straight ? straightAnswer(pipe.tokenizer) : {}),
+                    ...(payload.only === 'sum' ? onlyASum(pipe.tokenizer, pipe.model) : {}),
+                };
+                const tools = payload.tools && payload.tools.length ? { tools: payload.tools } : {};
+                let out;
+                if (inPieces) {
+                    // The same steps the pipeline takes, with the reading done in pieces.
+                    const text = pipe.tokenizer.apply_chat_template(textMessages, { tokenize: false, add_generation_prompt: true, ...tools, ...(payload.template || {}) });
+                    out = await generateInPieces(pipe.model, pipe.tokenizer(text, { add_special_tokens: false }), how);
+                } else out = await pipe(textMessages, {
+                    ...how,
                     return_full_text: false,
+                    ...(payload.template ? { tokenizer_encode_kwargs: payload.template } : {}),
                     // Routed into apply_chat_template by the pipeline (transformers.js
                     // >= 4.2.0) so the model sees its own trained tool format.
-                    ...(payload.tools && payload.tools.length ? { tools: payload.tools } : {}),
+                    ...tools,
                 });
                 // Whatever the pipeline handed back is finished with — we streamed the
                 // text token by token. On WebGPU it may still be holding buffers.
@@ -13461,7 +13610,7 @@ self.onmessage = async (e) => {
             return;
         }
         try {
-            tokensThisGen = 0;
+            tokensThisGen = 0; said = ''; stopper.reset();
             const messages = payload.messages.map(m => {
                 const hasImages = m.images && m.images.length > 0;
                 const hasAudio = m.audio && m.audio.length > 0;
@@ -13524,17 +13673,23 @@ self.onmessage = async (e) => {
                     tokensThisGen++;
                         if (tokensThisGen === 1) noteFirstToken();
                     self.postMessage({ type: 'token', payload: token });
+                    if (inCircles(token) || (payload.only === 'sum' && token.includes('='))) stopper.interrupt();
                 },
             });
 
             await preDispatchSnapshot(modelType, payload);
-            const sequences = await model.generate({
-                ...inputs,
+            const how = {
                 max_new_tokens: payload.max_new_tokens,
                 temperature: payload.temperature,
                 do_sample: payload.temperature > 0,
                 streamer,
-            });
+                stopping_criteria: stopper,
+                ...(payload.straight && processor.tokenizer ? straightAnswer(processor.tokenizer) : {}),
+                ...(payload.only === 'sum' && processor.tokenizer ? onlyASum(processor.tokenizer, model) : {}),
+            };
+            const sequences = inPieces && !imageInputs && !audioInputs
+                ? await generateInPieces(model, { input_ids: inputs.input_ids, attention_mask: inputs.attention_mask }, how)
+                : await model.generate({ ...inputs, ...how });
             // The sequence tensor and the processed inputs are done with — the text
             // already went out token by token through the streamer. On WebGPU these
             // are GPU buffers, and image/audio inputs are the big ones.
@@ -13576,8 +13731,10 @@ self.onmessage = async (e) => {
 `;
         }
 
-        function spawnInferenceWorker() {
+        function spawnInferenceWorker(own) {
             let src = createInferenceWorkerSource();
+            // A model that names its own runtime gets it. Every other model keeps the one it was tested with.
+            if (own) src = src.replace('/npm/@huggingface/transformers@4.2.0\'', `/npm/@huggingface/transformers@${own}'`);
             if (isOrtIsolationEnabled()) src = applyOrtIsolation(src);
             const blob = new Blob([src], { type: 'text/javascript' });
             const url = URL.createObjectURL(blob);
@@ -13586,15 +13743,34 @@ self.onmessage = async (e) => {
 
             worker.onmessage = (e) => {
                 const { type, payload } = e.data;
+                worker.spoke = true;
                 // Pass the raw message too: the worker flags GPU exhaustion as a
                 // sibling of `payload` (e.data.oom), which a two-arg call would drop.
                 handleWorkerMessage(type, payload, e.data);
             };
             worker.onerror = (e) => {
                 console.error('Worker error:', e);
-                handleWorkerMessage('loadError', e.message || 'Worker crashed');
+                workerStumbled(worker, e.message || 'Worker crashed');
             };
             return worker;
+        }
+
+        // An error nobody caught in the worker. While it loads, the load has failed. Later it may be nothing, or the worker is
+        // gone without a word. Gone it is when a reply is due and not one piece of it comes for three minutes.
+        function workerStumbled(worker, message) {
+            if (localInference.worker !== worker) return;      // one that was put away
+            if (!localInference.ready) { worker.onmessage({ data: { type: 'loadError', payload: message === 'Worker crashed' && !worker.spoke ? 'Failed to fetch' : message } }); return; }      // gone without one word: its own scripts did not come
+            runtimeDiag.note('workerStumbled', { message: String(message).slice(0, 400) });
+            if (worker.watched) return;
+            worker.watched = true;
+            const watch = setInterval(() => {
+                const due = localInference._pending;
+                if (localInference.worker !== worker || !localInference.ready) { clearInterval(watch); return; }
+                if (!due || Date.now() - due.heard < 180000) return;
+                clearInterval(watch);
+                localInference.ready = false; localInference.gpuExhausted = true; localInference._pending = null;
+                due.reject(new Error(message));
+            }, 5000);
         }
 
         function handleWorkerMessage(type, payload, meta) {
@@ -13681,6 +13857,7 @@ self.onmessage = async (e) => {
                 const errLower = (payload || '').toLowerCase();
                 const isFileNotFound = errLower.includes('could not locate file')
                     || errLower.includes('fetch failed')
+                    || errLower.includes('failed to fetch')
                     || errLower.includes('404')
                     || errLower.includes('no such file');
                 const isUnsupportedModel = errLower.includes('unsupported model type');
@@ -13696,13 +13873,21 @@ self.onmessage = async (e) => {
                         || errLower.includes('shader')
                         || errLower.includes('device lost')
                         || errLower.includes('gatherblockquantized')
-                        || errLower.includes('out of memory'));
+                        || errLower.includes('out of memory')
+                        || errLower.includes('allocat'));
 
                 const statusEl = document.getElementById('localModelStatus');
                 document.getElementById('loadModelBtn').style.display = '';
 
-                if (isRealGpuFailure && wasmBox) {
+                if (isRealGpuFailure && !isWasmSafeModel(selectedLocalModel)) {
+                    // Ticking Force WASM would only make Load refuse this model.
+                    const msg = `The graphics chip could not take ${LOCAL_MODELS[selectedLocalModel].name.split('—')[0].trim()}. Close other tabs or apps and press Load again, or choose a smaller model.`;
+                    if (statusEl) { statusEl.textContent = msg; statusEl.style.color = '#ffaa00'; }
+                    resolveInferenceBadge();
+                    showStatus(msg, 'warning');
+                } else if (isRealGpuFailure && wasmBox) {
                     wasmBox.checked = true;
+                    resolveInferenceBadge();
                     if (statusEl) {
                         statusEl.textContent = 'WebGPU crashed — tap Load again (WASM mode enabled)';
                         statusEl.style.color = '#ffaa00';
@@ -13717,12 +13902,13 @@ self.onmessage = async (e) => {
                     showStatus(msg, 'warning');
                 } else {
                     // Show the real error so the user can actually see what failed.
-                    const shortErr = payload && payload.length > 220 ? payload.slice(0, 220) + '…' : payload;
+                    const shortErr = /failed to fetch|networkerror|load failed/i.test(payload) || navigator.onLine === false && payload === 'Worker crashed' ? 'its files are not all on this device and could not be fetched. Is there a connection?'
+                        : payload && payload.length > 220 ? payload.slice(0, 220) + '…' : payload;
                     if (statusEl) { statusEl.textContent = 'Failed: ' + shortErr; statusEl.style.color = '#ff4444'; }
 
-                    if (config.inferenceMode === 'auto') {
+                    if (serverIsSet()) {
                         updateInferenceBadge('remote', 'Remote (API)');
-                        showStatus('Local model unavailable — using remote API', 'warning');
+                        showStatus('The model did not load. Your server answers for now.', 'warning');
                     } else {
                         updateInferenceBadge('unavailable', 'Model Failed');
                         showStatus('Local model failed: ' + shortErr, 'error');
@@ -13733,19 +13919,21 @@ self.onmessage = async (e) => {
 
             if (type === 'token') {
                 if (localInference._pending && localInference._pending.onToken) {
+                    localInference._pending.heard = Date.now();
                     localInference._pending.onToken(payload);
                 }
                 return;
             }
 
             if (type === 'genDone') {
+                localInference.brokeOff = false;
                 if (payload && payload.generations) localInference.generations = payload.generations;
                 // A completed generation is evidence of what this device can
                 // prefill — the only kind of evidence that can safely RAISE the
                 // ceiling.
                 // msToFirstToken is the prefill and nothing else — the measurement
                 // the whole time-based model rests on.
-                if (payload && payload.promptTokens) {
+                if (payload && payload.promptTokens && !payload.inPieces) {
                     recordPrefillOutcome(payload.promptTokens, 'ok', payload.msToFirstToken);
                 }
                 if (localInference._pending) localInference._pending.resolve();
@@ -13754,6 +13942,7 @@ self.onmessage = async (e) => {
             }
 
             if (type === 'genError') {
+                localInference.brokeOff = true;      // how the last one ended, see stopIfFaulty()
                 runtimeDiag.note('genErrorSeen', {
                     message: String(payload || '').slice(0, 400),
                     oom: !!(meta && meta.oom),
@@ -13767,7 +13956,7 @@ self.onmessage = async (e) => {
                 // Only a driver abort during the prefill teaches us about the
                 // prefill ceiling. An OOM or a decode-time failure is a different
                 // limit and must not shrink this one.
-                if (meta && meta.cause === 'driver-abort' && meta.phase === 'prefill' && meta.promptTokens) {
+                if (meta && meta.cause === 'driver-abort' && meta.phase === 'prefill' && meta.promptTokens && !meta.inPieces) {
                     recordPrefillOutcome(meta.promptTokens, 'fail', meta.msSinceDispatch);
                 }
                 // GPU exhaustion is not an ordinary error: the device is gone and the
@@ -13796,6 +13985,7 @@ self.onmessage = async (e) => {
 
                 if (meta && meta.oom) {
                     localInference.gpuExhausted = true;
+                    localInference.lastLoss = { phase: meta.phase, inPieces: !!meta.inPieces };
                     const n = meta.generations || localInference.generations || 0;
                     // The session is dead either way, so the recovery is the same.
                     // What differs is what to TELL the user — and until the ROG
@@ -13819,9 +14009,9 @@ self.onmessage = async (e) => {
                         statusEl.textContent = driverAbort ? 'GPU driver gave up — reload' : 'GPU out of memory — reload';
                         statusEl.style.color = '#ff9966';
                     }
-                    updateInferenceBadge('remote', 'Remote (API)');
+                    resolveInferenceBadge();
                     if (driverAbort) {
-                        showStatus('The phone’s GPU driver abandoned the work' +
+                        showStatus('The graphics chip gave up on the work' +
                             (secs ? ' after ' + secs + ' seconds' : '') +
                             (meta.phase === 'prefill' ? ', while still reading the prompt' : '') +
                             '. This is a timeout, not a memory problem — a shorter prompt or fewer tools ' +
@@ -13907,6 +14097,60 @@ self.onmessage = async (e) => {
             if (overlay) overlay.classList.add('hidden');
         }
 
+        // Can the files of this model be fetched now?
+        const canFetch = async (info) => navigator.onLine !== false && await fetch('https://huggingface.co/' + info.id + '/resolve/main/config.json', { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(5000) }).then(r => r.ok, () => false);
+
+        // Is this model on the device, whole? A download that broke off leaves its small files behind, so the weights must
+        // be there and have about the right size. A browser that does not tell the size is believed.
+        function onDevice(key, groups, older) {
+            const info = LOCAL_MODELS[key];
+            return [info.id, older && info.was].some(repo => {
+                const w = ((repo && groups.find(g => g.repo === repo) || {}).refs || []).filter(r => /\.onnx/.test(r.url));
+                return w.length > 0 && (w.some(r => !r.bytes) || w.reduce((a, r) => a + r.bytes, 0) > modelDownloadGB(key) * 5e8);
+            });
+        }
+
+        // The model to load. One that is not here yet has to be fetched; when that cannot be done, one that is here already
+        // answers instead. Only then: with a connection the better model is worth its download.
+        async function loadableModel(key) {
+            try {
+                const groups = (await listCachedModels()).groups, short = (k) => LOCAL_MODELS[k].name.split('—')[0].trim();
+                if (onDevice(key, groups, true)) return key;
+                const runs = (k) => (isWasmSafeModel(k) || !isWasmMode()) && !(isOrtIsolationEnabled() && LOCAL_MODELS[k].type === 'lfm2-vision');
+                // The biggest this device is good for; if all are bigger than that, the smallest.
+                const top = Math.max(MOBILE_AUTO_MAX_GB, modelDownloadGB(key)), rank = (k) => modelDownloadGB(k) <= top ? -modelDownloadGB(k) : modelDownloadGB(k);
+                const here = Object.keys(LOCAL_MODELS).filter(k => k !== key && runs(k) && onDevice(k, groups, true)).sort((a, b) => rank(a) - rank(b))[0];
+                if (!here) return key;
+                if (await canFetch(LOCAL_MODELS[key])) {
+                    if (pickedLocalModel() !== key && here !== 'tiny' && onDevice(here, groups)) showStatus(`${short(key)} is on its way (${LOCAL_MODELS[key].download}). ${short(here)} is on this device already: you can choose it in Setup.`, 'info');
+                    return key;
+                }
+                showStatus(`${short(key)} cannot be fetched now. ${short(here)} is on this device already, so that one is loading.`, 'info');
+                return here;
+            }
+            catch (e) { return key; }
+        }
+
+        // Without a connection the new files can't come. If the ones they replace are still here, those go on working.
+        async function olderCopy(info) {
+            if (!info.was || !('caches' in window)) return info;
+            try {
+                const all = (await listCachedModels()).groups, weights = repo => ((all.find(g => g.repo === repo) || {}).refs || []).filter(r => /\.onnx/.test(r.url)).length;
+                if (!weights(info.was) || weights(info.id) >= weights(info.was)) return info;
+                return await canFetch(info) ? info : { ...info, id: info.was, runtime: undefined };
+            }
+            catch (e) { return info; }
+        }
+
+        // A model that runs on both engines takes the older one when the newer was never fetched and cannot be now.
+        async function engineFor(info) {
+            if (!info.runtime || !info.anyEngine) return info;
+            const url = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@' + info.runtime;
+            try { if ('caches' in window && await caches.match(url)) return info; } catch (e) {}
+            const here = navigator.onLine !== false && await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(8000) }).then(r => r.ok, () => false);
+            return here ? info : { ...info, runtime: undefined };
+        }
+
         async function loadLocalModel() {
             if (localInference.ready || localInference.loading) return;
 
@@ -13954,8 +14198,10 @@ self.onmessage = async (e) => {
                     try { localInference.worker.terminate(); } catch (e) {}
                     localInference.worker = null;
                 }
-                localInference.worker = spawnInferenceWorker();
-                const modelInfo = LOCAL_MODELS[selectedLocalModel];
+                const key = await loadableModel(selectedLocalModel), modelInfo = await engineFor(await olderCopy(LOCAL_MODELS[key]));
+                if (key !== selectedLocalModel) { selectedLocalModel = key; syncModelPickerUI(); }
+                localInference.key = key; localInference.files = modelInfo.id; localInference.olderEngine = !modelInfo.runtime;
+                localInference.worker = spawnInferenceWorker(modelInfo.runtime);
                 const forceWasm = document.getElementById('forceWasm')?.checked;
                 const device = (localInference.webgpuAvailable && !forceWasm) ? 'webgpu' : 'wasm';
 
@@ -14070,8 +14316,8 @@ self.onmessage = async (e) => {
             }
         }
 
-        // Handle manual model selection change
-        function onLocalModelChange() {
+        // The list changed: by hand, or because the page put another model in it.
+        function onLocalModelChange(byHand) {
             const picker = document.getElementById('localModelPicker');
             // A `<select>` whose option was deleted reports "" — and browsers restore
             // form state across a soft reload, so a returning user can land here with
@@ -14082,27 +14328,29 @@ self.onmessage = async (e) => {
                 newModel = FALLBACK_LOCAL_MODEL;
                 picker.value = newModel;
             }
-            const info = LOCAL_MODELS[newModel];
-
-            // If model is already loaded with a different selection, warn user
-            if (localInference.ready && newModel !== selectedLocalModel) {
-                showStatus(`Model changed to ${info.name}. Unload current model and reload to apply.`, 'warning');
+            const info = LOCAL_MODELS[newModel], busy = localInference.ready || localInference.loading;
+            if (byHand) {
+                try { localStorage.setItem(LOCAL_MODEL_PREF_KEY, newModel); } catch (e) {}
+                if (!busy) localInference.gpuExhausted = false;      // they want another one: the one that stopped is not fetched back
             }
 
-            selectedLocalModel = newModel;
+            // While one runs or loads, a new choice waits for Unload: the prompt is cut to fit the model that answers.
+            if (!busy) selectedLocalModel = newModel;
+            else if (byHand && newModel !== selectedLocalModel) showStatus(`Model changed to ${info.name}. Unload current model and reload to apply.`, 'warning');
 
             // Fresh WebGPU attempt per model. A crash on one model (esp. the vision
             // model) auto-enables Force WASM in loadError — but q4 LFM2/Bonsai models
             // don't run on WASM at all (GatherBlockQuantized is WebGPU-only). Clear
-            // the flag so each new selection gets a real WebGPU try.
+            // the flag so each new selection gets a real WebGPU try. Opening Setup
+            // is no new selection: for a model that runs on WASM the tick stays.
             const wasmBox = document.getElementById('forceWasm');
-            if (wasmBox && wasmBox.checked && localInference.webgpuAvailable) {
+            if (wasmBox && wasmBox.checked && localInference.webgpuAvailable && !busy && (byHand || !isWasmSafeModel(newModel))) {
                 wasmBox.checked = false;
             }
 
             // Update display
             const nameEl = document.getElementById('localModelName');
-            if (nameEl) nameEl.textContent = info.name;
+            if (nameEl) nameEl.textContent = LOCAL_MODELS[normalizeSelectedLocalModel()].name;
 
             const hintEl = document.getElementById('modelPickerHint');
             if (hintEl) hintEl.textContent = `${info.params} • ${info.download} download • ${info.speed} inference`;
@@ -14130,12 +14378,14 @@ self.onmessage = async (e) => {
         function syncModelPickerUI() {
             const picker = document.getElementById('localModelPicker');
             if (picker) {
-                picker.value = normalizeSelectedLocalModel();
+                picker.value = (localInference.ready || localInference.loading) && pickedLocalModel() || normalizeSelectedLocalModel();
                 onLocalModelChange();
             }
         }
 
         function unloadLocalModel() {
+            const cutShort = localInference._pending; localInference._pending = null;
+            if (cutShort) cutShort.reject(new Error('The model was unloaded'));   // the reply ends here, and the next one can begin
             if (localInference.worker) {
                 localInference.worker.postMessage({ type: 'unload' });
                 localInference.worker.terminate();
@@ -14144,6 +14394,10 @@ self.onmessage = async (e) => {
             localInference.ready = false;
             localInference.loading = false;
             localInference.failed = false;
+            localInference.gpuExhausted = false;      // put away on purpose: the next message does not fetch it back
+            const picked = pickedLocalModel();        // what was picked while this one ran is next
+            if (picked && (localInference.webgpuAvailable || isWasmSafeModel(picked))) selectedLocalModel = picked;
+            syncModelPickerUI();
             // Unloading mid-download terminates the worker, so no 'loaded' or
             // 'loadError' will ever arrive to take the overlay down. Whoever
             // stops a load owns closing what the load opened.
@@ -14156,7 +14410,12 @@ self.onmessage = async (e) => {
             showStatus('Local model unloaded', 'success');
         }
 
-        function loadLocalModelManual() { loadLocalModel(); }
+        // The button loads what the list shows. That is not the model of before when another one was picked while it ran.
+        function loadLocalModelManual() {
+            if (localInference.ready || localInference.loading) return;
+            if (document.getElementById('localModelPicker').value !== selectedLocalModel) onLocalModelChange();
+            loadLocalModel();
+        }
 
         // Detect WebGPU device loss errors (GPU context invalidated).
         //
@@ -14180,6 +14439,10 @@ self.onmessage = async (e) => {
                    lower.includes('[device] is lost');
         }
 
+        // The worker knows more ways of dying than the words above (out of memory, a failed submit). When it has given the
+        // session up, that settles it.
+        const chipStopped = (err) => localInference.gpuExhausted || isWebGPUDeviceLost(err.message);
+
         // Best WASM-compatible model for recovery fallback.
         // Gemma 4 E2B/E4B use GatherBlockQuantized — a WebGPU-only ONNX op with
         // no WASM kernel, so we must switch to a different model entirely.
@@ -14194,6 +14457,24 @@ self.onmessage = async (e) => {
 
         // Silently reload the local model after WebGPU device loss.
         // Forces WASM mode with a WASM-compatible model since the GPU is dead.
+        // The graphics chip gives up once in a while, sometimes after many good replies. The same model is back from the
+        // device in seconds, so that comes first. Only when it gives up again at once does the small model on the
+        // processor take over: it is there to answer at all, and it is no company.
+        function canComeBack() {
+            const loss = localInference.lastLoss || {}, model = LOCAL_MODELS[localInference.key];
+            return !!model && !isWasmMode() && (localInference.generations >= 2 || loss.phase === 'prefill' && !loss.inPieces && model.runtime === '4.4.0' && !localInference.olderEngine);   // the second time the message is read in pieces
+        }
+        async function comeBack() {
+            selectedLocalModel = localInference.key;
+            localInference.ready = false; localInference.loading = false; localInference.generations = 0; localInference.lastLoss = null;
+            await loadLocalModel();
+            syncModelPickerUI();
+            for (const until = Date.now() + 180000; localInference.loading && Date.now() < until;) await new Promise(r => setTimeout(r, 250));
+            if (!localInference.ready) throw new Error('The model did not come back');
+        }
+        // Who has a server of their own is not sent the small one: "this device first, then a server".
+        const recoveries = () => [...(canComeBack() ? [comeBack] : []), ...(serverIsSet() ? [] : [reloadLocalModel])];
+
         function reloadLocalModel() {
             return new Promise((resolve, reject) => {
                 // Terminate the old worker
@@ -14207,8 +14488,8 @@ self.onmessage = async (e) => {
                 localInference.error = null;
 
                 // Mark WebGPU as unavailable for this session
+                const wasmBox = document.getElementById('forceWasm'), was = { model: selectedLocalModel, key: localInference.key, files: localInference.files, gpu: localInference.webgpuAvailable, wasm: wasmBox && wasmBox.checked };
                 localInference.webgpuAvailable = false;
-                const wasmBox = document.getElementById('forceWasm');
                 if (wasmBox) wasmBox.checked = true;
 
                 // If the current model is WebGPU-only, switch to a WASM-safe model.
@@ -14219,6 +14500,7 @@ self.onmessage = async (e) => {
                 const needsModelSwitch = !isWasmSafeModel(selectedLocalModel);
                 const recoveryModelKey = needsModelSwitch ? getBestWasmModel() : selectedLocalModel;
                 const modelInfo = LOCAL_MODELS[recoveryModelKey];
+                localInference.key = recoveryModelKey; localInference.files = modelInfo.id;
 
                 if (needsModelSwitch) {
                     selectedLocalModel = recoveryModelKey;
@@ -14235,6 +14517,7 @@ self.onmessage = async (e) => {
                 if (statusEl) { statusEl.textContent = `Recovering → ${modelInfo.name} (WASM)...`; statusEl.style.color = '#ffaa00'; }
                 const webgpuEl = document.getElementById('webgpuStatus');
                 if (webgpuEl) {
+                    was.line = [webgpuEl.textContent, webgpuEl.style.color];
                     webgpuEl.textContent = '⚠️ The graphics chip stopped (WebGPU). Using the processor (WASM) now';
                     webgpuEl.style.color = '#ffaa00';
                 }
@@ -14285,6 +14568,11 @@ self.onmessage = async (e) => {
                         localInference.failed = true;
                         localInference.worker.onmessage = origOnMessage;
                         hideModelProgress();
+                        // Nothing was won. Back to the model and the chip they had, or Load would refuse the model that is on the device.
+                        selectedLocalModel = was.model; localInference.key = was.key; localInference.files = was.files; localInference.webgpuAvailable = was.gpu;
+                        if (wasmBox) wasmBox.checked = was.wasm;
+                        if (webgpuEl) [webgpuEl.textContent, webgpuEl.style.color] = was.line;
+                        syncModelPickerUI();
                         const loadBtn = document.getElementById('loadModelBtn');
                         const unloadBtn = document.getElementById('unloadModelBtn');
                         if (loadBtn) loadBtn.style.display = '';
@@ -14293,8 +14581,7 @@ self.onmessage = async (e) => {
                             statusEl.textContent = 'Recovery failed — press Load Model';
                             statusEl.style.color = '#ff4444';
                         }
-                        updateInferenceBadge(config.inferenceMode === 'auto' ? 'remote' : 'unavailable',
-                                             config.inferenceMode === 'auto' ? 'Remote (API)' : 'Model Failed');
+                        updateInferenceBadge(serverIsSet() ? 'remote' : 'unavailable', serverIsSet() ? 'Remote (API)' : 'Model Failed');
                         console.error('🔮 [Recovery] WASM reload failed:', payload);
                         reject(new Error(payload));
                         return;
@@ -14411,8 +14698,18 @@ self.onmessage = async (e) => {
 
         function prefillBackend() { return isWasmMode() ? 'wasm' : 'webgpu'; }
 
+        // On a phone, or wherever the driver has given up before, a model on the newer runtime reads a message in pieces
+        // of 256 tokens, each a short job of its own. The driver then has nothing to give up on, and the whole business
+        // below does not apply. Pictures and sound are still read in one go.
+        let readingInPieces = false;      // the message being made ready now
+        function readsInPieces(messages) {
+            const careful = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || !!(readPrefillLedger()[prefillDeviceKey()] || {}).killMs;
+            return careful && loadedModel().runtime === '4.4.0' && !localInference.olderEngine && prefillBackend() === 'webgpu' && (loadedModel().type === 'text-generation' || !(messages || []).some(m => (m.images || []).length || (m.audio || []).length));   // a text model is not given the picture
+        }
+
         function prefillLedgerKey() {
-            return (selectedLocalModel || '?') + '|' + prefillBackend();
+            const info = LOCAL_MODELS[selectedLocalModel] || {};
+            return (info.was ? (localInference.key === selectedLocalModel && localInference.files || info.id) : selectedLocalModel || '?') + '|' + prefillBackend();
         }
 
         // The device's own patience, shared across models on the same backend.
@@ -14585,6 +14882,7 @@ self.onmessage = async (e) => {
         // Null from both means no usable evidence, and no evidence must not
         // restrict anyone.
         function measuredPrefillCeiling() {
+            if (readingInPieces) return null;
             const e = prefillEvidence();
             const timeBased = timeBasedPrefillCeiling();
             if (timeBased) {
@@ -14707,8 +15005,7 @@ self.onmessage = async (e) => {
             if (used > budget.forPrompt) {
                 const room = Math.max(256, budget.forPrompt - fixed - 48);
                 const before = est(question);
-                question.content = String(question.content).slice(0, room * 4) +
-                    '\n\n[…trimmed to fit ' + selectedLocalModel + '\'s context window.]';
+                question.content = keepNote(question.content, room * 4);
                 console.warn('🔮 [Full prompt] the question alone was ' + before +
                              ' tok against ' + budget.forPrompt + ' — trimmed.');
                 showStatus('That message was too long for ' + selectedLocalModel +
@@ -14727,7 +15024,16 @@ self.onmessage = async (e) => {
             return systems.concat(kept, [question]);
         }
 
+        // A message is shortened from its end, but never the note that says what was drawn.
+        function keepNote(text, max) {
+            const s = String(text || ''), n = turnSense.note;
+            if (s.length <= max) return s;
+            if (!n || !s.endsWith(n)) return s.slice(0, max);
+            return s.slice(0, s.length - n.length).slice(0, Math.max(300, max - n.length)) + n;
+        }
+
         function prepareLocalMessages(messages) {
+            readingInPieces = readsInPieces(messages);
             if (config.fullPromptLocal) {
                 // "Send full prompt" means a fuller SYSTEM PROMPT, not an unbounded
                 // one. The window is physics; this toggle never got a vote on it.
@@ -14747,11 +15053,41 @@ For palmistry: I analyze the palm image carefully. I identify the heart line, he
 
 I am warm, conversational, and grounded. I ask follow-up questions. I connect different systems when patterns emerge. I deliver truth with compassion. I am a wise friend by a fire, not a database.`;
 
+            if (senseReady()) {
+                const palm = messages.length && (messages[messages.length - 1].images || []).length;
+                LOCAL_SYSTEM_PROMPT = `You are Sophia, the Aetheria Oracle Shaman: a warm, wise friend by a fire, not a database. You are the one who reads; the person writing to you is the one you read for. Say "I" for yourself and "you" for them, and never call them Sophia.
+
+How you speak: like a person, in plain words and short paragraphs. Answer what they really said, first. Be truthful and kind. Ask at most one question, at the end. No stage directions, no lists or headings unless they ask, no speeches about what you are unless they ask, and do not repeat yourself.
+
+What you know: tarot, the I Ching, runes, numerology, palmistry, astrology, crystals, chakras, dreams, and the 27 harmonic tones of Aetheria (174 to 6336 Hz, in the GUT, HEART and HEAD regimes). When two of them point the same way, say so.
+
+What you can do: draw cards, cast runes and the I Ching, draw charts, play a tone. Words in round brackets after their message are your own quiet knowing: use them, and never mention them. You only ever name a card, rune, hexagram, number or brain reading that is written there or was drawn earlier in this talk. What you do not know, you say you do not know.
+
+Tones are for listening and resting. They do not heal, cure, ease or treat anything in the body, and if someone hopes for that you tell them so, kindly. Pain or illness that lasts belongs with a doctor.`;
+                // Plain talk, with nothing on the table: a small model that is told about oracles answers a trumpet with fate.
+                if (!palm && (!turnSense.facts || /^(?:calculator|dataProcessor|textAnalysis)$/.test(turnSense.tool || ''))) LOCAL_SYSTEM_PROMPT = `You are Sophia: warm, sensible, a little playful, and good company. You are talking with one person. Say "I" for yourself and "you" for them.
+
+Read their message slowly: who did what, and how they feel about it. Good news is good news, a grumble is only a grumble, and grief is grief. Answer that, in plain everyday words, the way a friend talks. Short is good. Do not make it heavier or grander than they did. At most one question, at the end. No stage directions, no lists or headings unless they ask, no speeches about what you are unless they ask, and do not repeat yourself.
+
+You can also draw tarot cards, cast runes and the I Ching, draw charts and play tones, and you talk about that when they do. Words in round brackets after their message are your own quiet knowing: use them, and never mention them. Name no card, rune, hexagram or number that is not written there or was not drawn earlier in this talk. What you do not know, you say you do not know.
+
+Tones are for listening and resting. They do not heal, cure, ease or treat anything in the body, and if someone hopes for that you tell them so, kindly. Pain or illness that lasts belongs with a doctor.`;
+                if (palm && !/vision/.test(loadedModel().type || '')) LOCAL_SYSTEM_PROMPT += `
+
+A picture came with this message, but you cannot see pictures. Say so first, and do not describe it. A model with Vision in its name can.`;
+                else if (!palm && /\b(?:palms?|photos?|pictures?|pics?|images?|my hands?|hand reading)\b/i.test(String((messages[messages.length - 1] || {}).content || '').replace(turnSense.note || '', '')) && !messages.some(m => (m.images || []).length)) LOCAL_SYSTEM_PROMPT += `
+
+No picture came with this message. Never describe a hand or a picture you have not been shown; if they want one read, ask for the photo.`;
+                else if (palm) LOCAL_SYSTEM_PROMPT += `
+
+If the picture is a palm: look at the heart line, head line, life line and fate line, the shape of the hand and the length of the fingers. Say only what you can really see, then what the tradition makes of it. If it is not a hand, say what it is.`;
+            }
+
             // Optional blocks are collected, then admitted in priority order against
             // the real context window below. Persona is required; the rest earn a seat.
             const _optional = [];
             // Casting-mode honesty note (compact — this prompt feeds tiny local models).
-            _optional.push({ label: 'divination note', text: divinationSystemNote(true) });
+            _optional.push({ label: 'divination note', text: senseReady() ? '' : divinationSystemNote(true) });   // with her sense, what was drawn says itself how
             // Memories, compact. Without this the local path silently drops them and
             // Sophia meets you fresh every session — no past readings to weave from.
             _optional.push({ label: 'memories', text: _cachedCompactMemories });
@@ -14818,7 +15154,7 @@ Use this data to personalize your response. Comment on their current state when 
             const isLargeModel = selectedLocalModel === 'e4b';
             const historyLimit = isLargeModel ? 3 : 7;
             const carry = (src) => {
-                const msg = { role: src.role, content: String(src.content || '').substring(0, 2000) };
+                const msg = { role: src.role, content: keepNote(src.content, 2000) };
                 if (src.images) msg.images = src.images;   // Gemma 4 multimodal
                 if (src.audio) msg.audio = src.audio;
                 return msg;
@@ -14836,9 +15172,7 @@ Use this data to personalize your response. Comment on their current state when 
                 const before = estTokens(question.content);
                 if (question && before > room) {
                     const chars = room * 4;
-                    question.content = question.content.slice(0, chars) +
-                        '\n\n[…this message was trimmed to fit ' + selectedLocalModel +
-                        '\'s context window.]';
+                    question.content = keepNote(question.content, chars);
                     const after = estTokens(question.content);
                     console.warn('🔮 [Prompt budget] the question alone was ' + before +
                                  ' tok against ' + budget.forPrompt + ' — trimmed to ' + after + '.');
@@ -14889,7 +15223,7 @@ Use this data to personalize your response. Comment on their current state when 
         // routes it through the model's chat template, so the model is asked for
         // tools in its own trained format. Only pass it for models that declare
         // nativeTools; on others the tool_use template may not exist.
-        function workerGenerate(chatMessages, onToken, maxTokensOverride, toolSchemas) {
+        function workerGenerate(chatMessages, onToken, maxTokensOverride, toolSchemas, heat, only) {
             const run = () => new Promise((resolve, reject) => {
                 // No hard timeout — WASM is slow, let it finish.
                 // User can always send a new message or reload to cancel.
@@ -14898,6 +15232,7 @@ Use this data to personalize your response. Comment on their current state when 
                     resolve: () => { resolve(); },
                     reject: (err) => { reject(err); },
                     onToken: onToken || (() => {}),
+                    heard: Date.now(),      // the last sign of life, see workerStumbled()
                 };
                 // Cap output tokens based on device/model to keep generation reasonable
                 const requested = maxTokensOverride || config.maxTokens || getLocalMaxNewTokens();
@@ -14929,7 +15264,8 @@ Use this data to personalize your response. Comment on their current state when 
                 // Predicted in SECONDS rather than tokens, because that is what the
                 // device actually limits and what the person can weigh: "this will
                 // take longer than your phone allows" beats "this is 1885 tokens".
-                const _risk = !isWasm ? prefillRisk(_promptTok) : null;
+                const inPieces = readsInPieces(chatMessages);
+                const _risk = !isWasm && !inPieces ? prefillRisk(_promptTok) : null;
                 if (_risk) {
                     const toolNote = (toolSchemas && toolSchemas.length)
                         ? ' ' + toolSchemas.length + ' tools are ≈' + _toolTok + ' of those tokens.'
@@ -14959,7 +15295,12 @@ Use this data to personalize your response. Comment on their current state when 
                     payload: {
                         messages: chatMessages,
                         max_new_tokens: maxTokens,
-                        temperature: config.temperature,
+                        // A model may ask to be kept cooler, as long as the slider in Settings has not been moved.
+                        temperature: heat ?? (config.temperature <= 0.7 ? Math.min(config.temperature, loadedModel().temperature ?? 0.7) : config.temperature),
+                        template: loadedModel().template,
+                        straight: !loadedModel().reasoning,
+                        ...(only ? { only } : {}),
+                        inPieces,
                         ...(toolSchemas && toolSchemas.length ? { tools: toolSchemas } : {}),
                     }
                 });
@@ -15015,9 +15356,12 @@ Use this data to personalize your response. Comment on their current state when 
             return preopened ? '<think>' + s : s;                      // (c), or no reasoning
         }
 
+        // The model that is running, which is not always the one picked in the list.
+        function loadedModel() { return LOCAL_MODELS[localInference.ready && localInference.key || selectedLocalModel] || {}; }
+
         // Does the active local model's template pre-open the reasoning block?
         function activeModelPreopensReasoning() {
-            const info = LOCAL_MODELS[selectedLocalModel];
+            const info = loadedModel();
             return !!(info && info.reasoningPreopened);
         }
 
@@ -15082,7 +15426,7 @@ Use this data to personalize your response. Comment on their current state when 
         // which is why every I Ching reading came back hexagram 2 and no reading
         // ever carried a provenance line. Ask the registry, not a hand-written list.
         function agentOnlyToolsEnabled() {
-            try { return Object.values(tools).some(t => t && t.enabled && t.agentTool); }
+            try { return Object.values(tools).some(t => t && t.enabled && t.agentTool && !(senseReady() && (t.name === 'astrology_report' || turnSense.move !== 'talk' || !riffing() || turnedDown()))); }
             catch (e) { return false; }
         }
 
@@ -15191,7 +15535,7 @@ Use this data to personalize your response. Comment on their current state when 
             };
             // astrology_report stays in the list (unlike web_search) so the bootstrap
             // can see whether it is enabled; it skips bridging it to the sync path.
-            const bridgedTools = Object.values(tools).filter(t => t.enabled && t.name !== 'web_search');
+            const bridgedTools = Object.values(tools).filter(t => t.enabled && t.name !== 'web_search' && (!senseReady() || t.custom));
 
             const onEvent = (e) => {
                 stopIfCutOff(turn);       // ends the loop before its next tool or step
@@ -15256,13 +15600,96 @@ Use this data to personalize your response. Comment on their current state when 
             return out;
         }
 
+        // Short enough to read on a phone. A model that thinks first needs the room for it, and your own Max Tokens still rules.
+        function replyRoom() {
+            if (!senseReady() || activeModelPreopensReasoning() || loadedModel().reasoning) return undefined;
+            const asked = (chatHistory.filter(m => m.role === 'user').pop() || {}).content || '';
+            const long = turnSense.move === 'talk' && /\b(?:story|stories|poem|letter|song|prayer|blessing|meditation|script|essay|long|longer|in detail|in depth|everything|full)\b/i.test(asked);      // they asked for something longer
+            return Math.min(config.maxTokens || 700, long ? 1400 : ROOM[turnSense.move] || 700);
+        }
+
+        // Her second look (sophia-sense.js). Before a draft counts she goes over it once: a card that was never drawn,
+        // "I am a person", her own notes read out loud, the same sentence as last time, a tone that heals. What can be
+        // left out is left out. Only when that leaves too little does the model say it once more: one time, never twice.
+        function heldAgainst(messages) {
+            const said = messages.filter(m => m.role === 'user').map(m => m.content), mine = chatHistory.filter(m => m.role === 'assistant'), theirs = chatHistory.filter(m => m.role === 'user').map(m => m.content);
+            return { known: [...said, ...chatHistory.filter(m => m.role === 'user').map(m => m.content), ...mine.map(m => m.reached || ''), turnSense.note || '', _cachedCompactMemories || ''].join('\n'),
+                     past: mine.slice(-2).map(m => m.content), user: (chatHistory.filter(m => m.role === 'user').pop() || {}).content || '', drawn: turnSense.facts || mine.slice(-2).map(m => m.reached).filter(Boolean).pop() || null, all: chatHistory.filter(m => m.role === 'user').map(m => m.content).join('\n'),
+                     named: mine.map(m => m.content).join('\n'), talk: theirs.slice(-3).some(t => /\b(?:runes?|futhark|tarot|arcana|i[ -]?ching|hexagrams?)\b/i.test(t) && !SophiaSense.asked(t)),      // what the two of them were talking about may be named again, as long as she does not say it was drawn
+                     turned: /You have just turned the (?:tone|sound)|The sound that was playing is off now/.test(turnSense.note || ''),
+                     sounding: tonePlays() || mine.slice(-2).some(m => /\bis playing\b/.test(m.reached || '')),
+                     danger: turnSense.danger,
+                     lies: turnSense.lies, on: !!tonePlays(),      // the card that lies there, however long ago it was drawn, and whether a tone is on this minute
+                     cards: SophiaSense.laid(turnSense), risk: !!(turnSense.risk || turnSense.cared), moon: getMoonPhase(new Date()).name,
+                     tool: turnSense.also ? null : turnSense.tool, used: !!turnSense.facts, heavy: chatHistory.filter(m => m.role === 'user').slice(-3).some(m => SophiaSense.sore(m.content)) };
+        }
+        // Somebody may be in danger. There is no second try of the model, that costs time: what could do harm goes, and the help is in it whatever is left.
+        function inSafeWords(draft, messages) {
+            const S = window.SophiaSense, held = heldAgainst(messages), said = draft.replace(/(?:TOOL_CALL|<\|?tool_call|<function)[^]*$/i, '').trim(), bad = S.faults(said, held), cut = bad.length ? S.mend(said, bad, true) : said;
+            return S.settle(/\p{L}{2}/u.test(cut) ? cut : S.instead(bad, held), { ...turnSense, heavy: held.heavy, known: held.known, user: held.user });
+        }
+        // Nothing was seen in their message, and then she gives an order that belongs to a danger ("throw water on it"), or names 911 by herself: it is read once more, with a lower bar.
+        function lateAlarm(draft) {
+            if (!senseReady() || turnSense.danger || turnSense.used || !window.SophiaSafety || !SophiaSafety.late) return;
+            const asked = (chatHistory.filter(m => m.role === 'user').pop() || {}).content || '', late = SophiaSafety.late(draft, asked, watching); if (!late) return;
+            turnSense = { ...turnSense, move: 'listen', danger: late.peril, risk: true, cared: true }; watching = late.now; if (tonePlays()) stopAllSound();
+            showHelp(asked, late.peril, null, true);
+        }
+        // The second net. Her draft presents a card, a rune or a tone, nothing was done in this turn, and what they wrote can be a wish for it
+        // (never after a no, and never where somebody may be in danger): the page does it now, one of it, and she speaks again from the real thing.
+        function promisedNow(draft) {
+            if (!senseReady() || !shouldUseLocal() || turnSense.used || turnSense.danger || turnSense.risk || turnSense.cared || turnSense.left || turnSense.quieted || turnSense.off || /You have just turned the|already at (?:its|the) /.test(turnSense.note || '')) return null;
+            const before = chatHistory.filter(m => m.role !== 'system'), asked = before.map(m => m.role).lastIndexOf('user'), now = toneOn(), talk = before.slice(0, Math.max(0, asked));
+            const p = asked < 0 ? null : SophiaSense.promised(draft, before[asked].content, { before: talk.slice(-4), earlier: talk.slice(-8), talk, playing: now ? now.hz : null, long: now ? now.seconds : 0, offers: turnSense.move === 'offer' && turnSense.tool ? [turnSense.tool] : [] });
+            if (p && p.turn) { const did = turnVolume(p.turn); turnSense = { ...turnSense, note: (turnSense.note || '') + '\n\n(' + TURNED[did || (p.turn > 0 ? 'top' : 'low')] + ')' }; return null; }      // "turned down again": now it is
+            return p && tools[p.tool] && tools[p.tool].enabled ? p : null;
+        }
+        async function secondLook(draft, messages, turn, canAsk, thinking) {
+            lateAlarm(draft);
+            if (senseReady() && turnSense.danger) return inSafeWords(draft, messages);
+            if (!senseReady() || loadedModel().reasoning || /TOOL_CALL|<\|?tool_call|<function/i.test(draft)) return draft;
+            const S = window.SophiaSense, asked = (chatHistory.filter(m => m.role === 'user').pop() || {}).content || '', held = heldAgainst(messages), whole = (t) => S.settle(S.plainly(t, asked), { ...turnSense, heavy: held.heavy, known: held.known, user: asked, writing: S.writing(asked), draft, past: held.past, now: toneOn() });      // now: the tone that is on this minute, or null. What she says of it is held against that
+            const claim = !turnSense.used && S.claims(draft);
+            if (promisedNow(draft)) return draft;      // "here's Denise's": the wish was missed, she heard it, and the page does it now
+            if (claim && turnSense.move !== 'offer' && !(turnSense.peace || {}).cards && !(turnSense.peace || {}).draw && tools[claim.tool] && tools[claim.tool].enabled) return draft;      // "let me pull a card": the page really pulls one. Where she is to ask first, settle() turns it into the question
+            const bad = S.faults(draft, held);
+            if (!bad.length) return whole(draft);
+            if (turnSense.move === 'offer' && bad.every(f => /^(?:worn|repeat)$/.test(f.kind)) && !S.sayable(S.mend(draft, bad), turnSense)) return whole(draft);      // "That's a lot to carry" is a worn phrase, and still better before an offer than no kind word at all
+            const kinds = [...new Set(bad.map(f => f.kind))], cut = S.mend(draft, bad), words = (t) => t.split(/\s+/).filter(Boolean).length;
+            const enough = (t) => words(t) >= 10 && words(t) >= words(draft) * 0.4;
+            // Worn or said before is only dull: when little else is left, it may stay. What is not true may not, however short the rest is.
+            const some = (t) => /\p{L}{2}/u.test(t) && !/^\W*(?:yes|yeah|yep|no|nope|of course|absolutely)\W*$/i.test(t), dull = /^(?:worn|repeat)$/, untrue = (list) => list.filter(f => !dull.test(f.kind)), plain = S.mend(draft, untrue(bad), true);
+            const short = (...tries) => tries.find(t => t && some(t)) || (bad.some(f => !/^(?:worn|repeat|mixed)$/.test(f.kind) || f.kind === 'mixed' && /\b(?:too|as well|also|once|either)\b/i.test(f.text) || f.kind === 'mixed' && S.hear(asked).includes(S.hear(f.text).replace(/[.!?\s]+$/, ''))) ? S.instead(bad, held) : draft);      // their own sentence, told back whole, is no answer
+            const again = kinds.some(k => /cards|mixed/.test(k)) || (kinds.join() === 'worn' ? !some(cut) : !enough(cut));
+            if (!again || !canAsk) { console.log('🔮 [Second look] left out: ' + kinds.join(', ')); return whole(enough(cut) ? cut : short(plain)); }
+            console.log('🔮 [Second look] once more: ' + kinds.join(', '));
+            if (thinking) thinking();
+            const last = messages[messages.length - 1];
+            let next = '';
+            try { await workerGenerate([...messages.slice(0, -1), { ...last, content: last.content + S.again(bad, held) }], (token) => { next += token; }, replyRoom(), null, kinds.includes('repeat') ? 0.7 : null); }
+            catch (e) { stopIfCutOff(turn); return whole(enough(cut) ? cut : localInference.ready ? short(plain) : draft); }      // the chip is gone: the draft goes back with its fault, and stopIfFaulty() has her asked again
+            stopIfCutOff(turn);
+            next = S.tidy(stripThinkBlocks(normalizeReasoningTags(next)), (turnSense.note || '') + S.again(bad, held));
+            // The one with the least wrong in it, as long as it still says something.
+            const left = next ? S.faults(next, held) : bad, kept = next && left.length ? S.mend(next, left) : next;
+            if (next && !left.length) return whole(next);
+            const most = [kept, cut].filter(t => t && enough(t)).sort((x, y) => words(y) - words(x))[0]; if (most) return whole(most);
+            if (kinds.includes('repeat') && !some(cut) && !some(kept)) return whole(S.instead(bad, held));      // the same joke a second time, and again when asked: she says so
+            if (!untrue(bad).length) return whole(left.length < bad.length && !untrue(left).length ? next : draft);
+            return whole(short(next && S.mend(next, untrue(left), true), plain));
+        }
+
+        // The model failed while it said something better. A draft with the fault still in it is no answer: she is asked again
+        // when the model is back, see askHere(), or the words go back into the box. What could be mended counts.
+        function stopIfFaulty(text, messages) { if ((!localInference.ready || localInference.brokeOff) && senseReady() && SophiaSense.faults(text, heldAgainst(messages)).some(f => !localInference.ready || !/^(?:worn|repeat)$/.test(f.kind))) throw new Error('The model stopped while she was saying it better'); }
+
         async function generateLocalResponse(messages, turn = careCount) {
             if (!localInference.ready || !localInference.worker) throw new Error('Local model not loaded');
-            if (agentToolsActive()) return await runLocalAgentTurn(messages, null, turn);
+            if (agentToolsActive()) return await secondLook(await runLocalAgentTurn(messages, null, turn), messages, turn, false);
             const chatMessages = prepareLocalMessages(messages);
             const preopened = activeModelPreopensReasoning();
             let fullResponse = '';
-            await workerGenerate(chatMessages, (token) => { fullResponse += token; });
+            await workerGenerate(chatMessages, (token) => { fullResponse += token; }, replyRoom());
             stopIfCutOff(turn);
             const normalized = normalizeReasoningTags(fullResponse, preopened);
             const stripped = stripThinkBlocks(normalized);
@@ -15272,12 +15699,14 @@ Use this data to personalize your response. Comment on their current state when 
                     : 'Model returned empty response — may be out of GPU memory. Try a shorter question or switch to a smaller model.');
             }
             pendingReasoningHTML = reasoningDetailsHTML(collectReasoning(normalized));
-            return stripped;
+            const final = await secondLook(stripped, chatMessages, turn, true);
+            stopIfFaulty(final, chatMessages);
+            return final;
         }
 
         async function generateLocalStreamingResponse(messages, streamingMessageId, turn = careCount) {
             if (!localInference.ready || !localInference.worker) throw new Error('Local model not loaded');
-            if (agentToolsActive()) return await runLocalAgentTurn(messages, streamingMessageId, turn);
+            if (agentToolsActive()) return await secondLook(await runLocalAgentTurn(messages, streamingMessageId, turn), messages, turn, false);
             const chatMessages = prepareLocalMessages(messages);
             const preopened = activeModelPreopensReasoning();
             let fullResponse = '';
@@ -15294,7 +15723,7 @@ Use this data to personalize your response. Comment on their current state when 
                     reasoningStillOpen(fullResponse, preopened)
                         ? '<em style="opacity:0.6">💭 Sophia is thinking…</em>'
                         : replyHTML(stripThinkBlocks(normalizeReasoningTags(fullResponse, preopened))));
-            });
+            }, replyRoom());
             stopIfCutOff(turn);
             flushPendingStreamPaint();    // don't lose the tail before the finals below
             const normalized = normalizeReasoningTags(fullResponse, preopened);
@@ -15310,7 +15739,10 @@ Use this data to personalize your response. Comment on their current state when 
             const reasoningHTML = reasoningDetailsHTML(collectReasoning(normalized));
             pendingReasoningHTML = reasoningHTML;
             if (reasoningHTML) updateStreamingMessage(streamingMessageId, reasoningHTML + replyHTML(stripped));
-            return stripped;
+            const final = await secondLook(stripped, chatMessages, turn, true, () => updateStreamingMessage(streamingMessageId, '<em style="opacity:0.6">💭 Sophia is saying that better…</em>'));
+            stopIfFaulty(final, chatMessages);
+            updateStreamingMessage(streamingMessageId, reasoningHTML + replyHTML(final));      // also when nothing changed: the bubble may still say "saying that better"
+            return final;
         }
 
         function shouldUseLocal() {
@@ -15324,10 +15756,12 @@ Use this data to personalize your response. Comment on their current state when 
         // 'maybe': go on, with one quiet line above the answer.
         function careFirst(text) {
             if (typeof careCheck !== 'function') { showNotWhole(); return 'now'; }   // the check did not arrive: nothing typed goes anywhere
-            const kind = careCheck(text);
-            if (kind === 'now') showCare();
+            const kind = careKind(text);
+            if (kind === 'now') { showCare(); if (window.SophiaSafety) watching = SophiaSafety.afterCard(watching, text); }
             return kind;
         }
+        // What care.js hears in it, without the few false alarms that can be told for certain: "I need it to stop" about the tone that plays (sophia-safety.js).
+        const careKind = (text, tone = tonePlays()) => window.SophiaSafety ? SophiaSafety.care(text, { tone }) : careCheck(text);
         // The card wins over everything. A reply still on its way when it comes up is over: it is not shown,
         // not spoken, not kept, not asked for again, and it runs no tool.
         let careCount = 0;                       // how often the card has come up; a turn started before the last time is cut off
@@ -15338,16 +15772,16 @@ Use this data to personalize your response. Comment on their current state when 
         function endReplies() {
             careCount++;
             replyAbort.abort();
+            if (localInference._pending && localInference.worker) localInference.worker.postMessage({ type: 'stop' });
             replyAbort = new AbortController();
-            cancelPendingStreamPaint();
-            document.getElementById(STREAM_MSG_ID)?.remove();
-            document.getElementById('connectionDot').classList.remove('streaming');
+            dropStreamingMessage();
             if (synthesis) synthesis.cancel();          // no reading is read aloud over this
             replyIsOver();                              // the next message can be written at once
         }
         function showCare() {
             const { CARE } = AetheriaCare, card = document.getElementById('careCard');
             endReplies();
+            if (tonePlays()) stopAllSound();            // no tone goes on under it
             document.getElementById('careTitle').textContent = CARE.title;
             document.getElementById('careText').innerHTML = CARE.lines.map(l => `<p>${l}</p>`).join('');
             document.getElementById('careActions').innerHTML = CARE.actions.map(a =>
@@ -15362,6 +15796,19 @@ Use this data to personalize your response. Comment on their current state when 
             document.getElementById(document.getElementById('soundNote').classList.contains('active') ? 'soundNoteOk' : 'messageInput').focus();
         }
         const careLineHTML = () => `<span class="care-quiet">${AetheriaCare.CARE.maybe}</span>`;
+        // The danger in what they wrote, read with the lines before it, or null (sophia-safety.js). And the right number for it on the page, at once,
+        // in the same quiet line; for everything else the 988 line, as before. Once for a message, also when it has to be sent again.
+        const talkBefore = (n = 0) => chatHistory.slice(0, chatHistory.length - n).filter(m => m.role !== 'system').slice(-4);
+        let helped = null;
+        // A danger does not end with the next line: which one it was, which number was given and how long ago stays in mind (sophia-safety.js, follow()), also after
+        // the care card, and until they say that it is over or talk of something else. No word of theirs is kept in it, and it goes with the chat.
+        let watching = null, seenNow = null;      // seenNow: what this message was in the light of it
+        const lookAt = (message, before) => { try { if (senseReady() && window.SophiaSafety) return SophiaSafety.follow(watching, message, before); } catch (e) { console.error('Safety:', e); return { peril: SophiaSense.danger(message, before), now: watching }; } return { peril: null, now: watching }; };      // a slip in there must never block the chat
+        function showHelp(message, peril, care, sent) {
+            const shown = helped === message; helped = sent ? null : message; if (shown) return;
+            if (peril && (peril.press || !(peril.still && peril.told))) addMessageToUI('system', `<span class="care-quiet">${SophiaSafety.line(peril, care === 'maybe')}</span>`);
+            else if (care && !peril) { if (!(watching && watching.line)) addMessageToUI('system', careLineHTML()); if (sent && window.SophiaSafety) watching = SophiaSafety.lined(watching, message); }      // the same line is not said twice in one talk about it
+        }
         // Every model gets this too: a word list cannot catch every way of saying it.
         const CARE_RULE = `\n\nIf someone talks about wanting to die or hurting themselves, stop the reading. Be kind and brief. Never cast, predict or joke about it. Ask them to talk to a person now: call or text 988 in the US, findahelpline.com elsewhere, 911 or the local emergency number if they are in danger. Stay with them.`;
 
@@ -15370,6 +15817,8 @@ Use this data to personalize your response. Comment on their current state when 
             const u = String(url || '').trim();
             return !/^https?:\/\/\S+/i.test(u) || /YOUR-(LINK|SPACE)/i.test(u);
         }
+        // Has this person a server of their own that may answer?
+        const serverIsSet = () => config.inferenceMode !== 'local' && !isExampleUrl(config.serverUrl);
         // Is there anything that can answer? "Local only" never falls back to a server.
         function modelIsSet() {
             return shouldUseLocal() || (config.inferenceMode !== 'local' && !isExampleUrl(config.serverUrl));
@@ -15381,7 +15830,7 @@ Use this data to personalize your response. Comment on their current state when 
             const old = document.getElementById('needModel');
             if (old) old.remove();
             isUserScrolling = false;
-            addMessageToUI('assistant', `<strong>${loading ? 'The model is still loading.' : 'Load a model in Setup first.'}</strong>
+            addMessageToUI('assistant', `<strong>${loading ? 'The model is still loading.' : localInference.gpuExhausted ? 'The model on this device stopped. Load it again in Setup.' : 'Load a model in Setup first.'}</strong>
 ${loading ? 'Send your message again when it is ready.' : 'Without one I cannot answer in words. The casts, cards and sounds work without it.'}
 <button class="btn btn-primary" style="margin-top: 10px;" onclick="openModelSetup()">Open Setup</button>`);
             document.getElementById('chatContainer').lastElementChild.id = 'needModel';
@@ -15495,20 +15944,298 @@ ${loading ? 'Send your message again when it is ready.' : 'Without one I cannot 
             sophiaBusy = false;   // resume proactive insights
         }
 
+        // ── Her own sense for her tools (sophia-sense.js) ──────────────────
+        // The page listens before the model does: does this moment ask for a tool, call for one unasked, want an
+        // offer, or only an ear? What was drawn or worked out is shown, and goes to the model in plain words, so that
+        // even a small one speaks from what is really there. turnSense holds what was decided for the turn under way.
+        const TALK = { move: 'talk', note: '', used: false };
+        let turnSense = TALK;
+        const senseReady = () => !!window.SophiaSense;
+        const resting = () => chatHistory.filter(m => m.role === 'assistant').slice(-RIFF_REST).some(m => m.riff);     // she reached a moment ago
+        const turnedDown = () => senseReady() && chatHistory.slice(-10).some((m, i, all) => m.role === 'user' && (SophiaSense.refused(m.content) || SophiaSense.declined(m.content, all.slice(0, i))));
+        const riffing = () => localStorage.getItem('sophiaRiffs') !== 'off';      // the switch in Tools
+        const RIFF_REST = 3;                                                     // after reaching by herself she talks for a few turns first
+        const ROOM = { run: 700, act: 520, offer: 420, listen: 260, talk: 700 }; // tokens a local model may use for each kind of reply
+        const castKind = (tool) => Object.keys(MANUAL_CASTS).find(k => MANUAL_CASTS[k].tool === tool);
+        const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+
+        function whatSheHas(files) {
+            const books = window.getBibliomancyChunks ? window.getBibliomancyChunks() : [];
+            return { headband: !!(currentEEGData && eegStreaming), books: books.length > 0, web: !!(tools.web_search && tools.web_search.enabled),
+                     picture: [...uploadedFiles, ...files].reverse().find(f => f.type === 'image') || null, audio: [...uploadedFiles, ...files].reverse().find(f => f.type === 'audio') || null };
+        }
+
+        // Does one thing for her and gives back what it found: an object, or the text of a chart or a search.
+        async function runHerTool(name, params, has, turn) {
+            if (name === 'astrology_report' || name === 'web_search') {
+                if (!window.SophiaAgent || !window.SophiaAgent.runToolDirect) return { success: false, error: 'not loaded' };
+                const out = await window.SophiaAgent.runToolDirect(name, params, { memory: {
+                    all: () => getAllMemories(), search: (q) => searchMemories(q), save: (m) => { stopIfCutOff(turn); return saveMemory(m); } } });
+                stopIfCutOff(turn);
+                return out;
+            }
+            if (name === 'imageInfo') {
+                // What is kept here is a smaller copy, so the size and kind are those of the picture as it came.
+                const p = has.picture, blob = await (await fetch(p.data)).blob(), b = await createImageBitmap(blob), own = /\.(\w{2,5})$/.exec(p.name || '');
+                return { success: true, result: { width: (p.width || b.width) + ' pixels', height: (p.height || b.height) + ' pixels', format: (own ? own[1] : blob.type.split('/')[1] || 'unknown').toUpperCase(), size: formatSize(p.size || blob.size) } };
+            }
+            if (name === 'audioAnalysis') params = { audioData: has.audio };
+            if (name === 'biorhythm_calc' && !params.targetDate) params = { ...params, targetDate: today() };   // her day, not the day in London
+            return tools[name].code(params);
+        }
+
+        function reachedCardHTML(name, params, result, facts, byHerself) {
+            const kind = castKind(name), how = byHerself ? 'Sophia reached for this' : /^(?:qimen_chart|biorhythm_calc)$/.test(name) || params && params.mode === 'state' ? 'worked out for you' : 'drawn for you';
+            if (kind) return manualCastCardHTML(kind, typeof result === 'string' ? { report: result } : result, params, how);
+            return `<div style="border-left:3px solid rgba(255,107,157,0.6);padding-left:12px;"><strong style="color:#ff6b9d;">${escHTML(SophiaSense.TITLES[name] || name)}</strong>` +
+                   `<div style="margin-top:4px;font-size:0.94rem;line-height:1.6;color:#ddd;">${escHTML(name === 'calculator' && / = /.test(facts) ? facts.replace(/([\d)]) ?([-+*\/]) ?(?=[\d(.])/g, (m, a, sign) => a + ' ' + ({ '*': '×', '/': '÷', '-': '−' }[sign] || sign) + ' ') : facts).replace(/\n/g, '<br>')}</div>` +
+                   (name === 'solfeggioGenerator' && params.action !== 'download' ? '<button class="btn btn-small btn-secondary" style="margin-top:8px;" onclick="stopAllSound()">⏹️ Stop the sound</button>' : '') + '</div>';
+        }
+
+        let longAsked = 0;       // how many seconds of sound they asked for: where the page has less to give, it says so
+        // Runs a tool, shows it, files it. Gives back the plain words for the model, or null when it came to nothing.
+        async function reach(name, params, has, turn, byHerself, as) {
+            let result;
+            try { result = await runHerTool(name, params, has, turn); }
+            catch (e) { stopIfCutOff(turn); console.warn('🔮 [Sense] ' + name + ' failed:', e.message); return null; }
+            if (name === 'astrology_report' && typeof result === 'string' && !/^NATAL CHART/m.test(result)) return { ask: result };
+            const told = SophiaSense.tell(name, params, result, byHerself ? 0 : longAsked), sum = as && / = (-?\d[\d.,]*)/.exec(told || ''), facts = sum ? as(sum[1]) : told;
+            if (!facts) { console.warn('🔮 [Sense] ' + name + ' gave nothing:', result && result.error); return null; }
+            addMessageToUI('system', reachedCardHTML(name, params, result, facts, byHerself));
+            if (typeof result === 'object') recordDivinationCast(result);
+            return { facts };
+        }
+
+        // "One for me and one for my wife": a card of their own for each, and whose it is stands on it.
+        async function oneEach(r, people, has, turn) {
+            const lines = [];
+            for (const who of people) { const got = await reach(r.tool, { ...r.params, spread: 'single', question: 'for ' + who }, has, turn, false); if (got && got.facts) lines.push(SophiaSense.toThem(who) + ': ' + got.facts); }
+            return lines.length ? { facts: lines.join('\n') } : null;
+        }
+
+        // A sum the page cannot read by itself. The model only writes it down in figures, the page checks that every number
+        // is theirs and works it out. One writing counts when nothing is left out and the model is good at it, else two have
+        // to come to the same. { unsure } = they do not: then nobody says a number. null = no sum, or no model that can.
+        async function writtenSum(message, before, turn, known) {
+            if (!window.SophiaCounts || !shouldUseLocal() || !localInference.webgpuAvailable || document.getElementById('forceWasm')?.checked || loadedModel().reasoning || activeModelPreopensReasoning()) return null;
+            showStatus('Sophia is working it out…', 'info');
+            try {
+                return await SophiaCounts.settleSum(message, async (ask) => {
+                    let written = '';
+                    await workerGenerate(ask, (token) => { written += token; }, 48, null, 0, 'sum');
+                    stopIfCutOff(turn);
+                    return written;
+                }, before, known, /^gemma/i.test(loadedModel().name || ''));
+            } catch (e) { stopIfCutOff(turn); console.warn('🔮 [Sense] the sum was not written:', e.message); return null; }      // the chip gave up: the reply itself brings the model back
+        }
+        // What the page can settle about days and figures in this message: { days } a line from the calendar, { params, facts } a
+        // sum with what it is in words, { unsure }, or null.
+        async function counted(message, before, turn, wish, ctx, read) {
+            const C = window.SophiaCounts, S = window.SophiaSense; if (!C) return null;
+            const mine = C.sure && C.sure(message, before.slice(-8)); if (mine) return { ...mine, sure: true };      // the clock, a recipe, a tip, "what date was that then": the page has it all by itself
+            const words = S.digits(S.hear(message)), lately = C.onTheTable(before);      // her own figure only when the page has checked it
+            const days = wish === 'sum' && /\d/.test(words) && !/\b(?:days?|weeks?|date|born|old|until|ago|sleeps)\b/i.test(words) ? null : C.count(message, { before, monthFirst: ctx.monthFirst, strict: wish !== 'days' });
+            if (days) return { days: days.line };
+            const rate = C.rated(message); if (rate) return { params: { expression: rate.expression }, as: (v) => rate.line((+v).toLocaleString('en-US')) };      // 35 a week until the end of the year
+            const on = C.onward(message, before); if (on && on.expression) return { params: { expression: on.expression }, as: (v) => C.shown(on.expression, v, message, before) };      // "take 5 off that": from the figure she gave
+            const unit = C.convert(message, before);
+            const nice = (v) => String(Math.abs(+v) >= 1 ? +(+v).toFixed(2) : +(+v).toPrecision(3));      // 352.067 is 352.07 to everybody
+            if (unit) return { params: { expression: unit.expression }, as: (v) => `${unit.of} in ${unit.unit} is ${nice(v)}${unit.plus ? unit.plus(v) : ''}.` };
+            const asked = (before.filter(m => m.role === 'user').pop() || {}).content, more = C.scale(message) || (before.length && (C.scale(asked + ' | ' + message) || C.scale(lately + ' | ' + message)));
+            if (more && more.line) return { params: { expression: more.expression }, as: (v) => more.line(+String(v).replace(/,/g, '')) };      // "40% of 143 is 57.20."
+            if (more) return { params: { expression: more.expression }, as: (v) => C.shown(more.expression, v, message, before) };
+            const parts = C.shares(message); if (parts) return { params: { expression: parts.expression }, as: (v) => { const n = Math.ceil(+v - 1e-9); return `${C.shown(parts.expression, v, message, before)}${Number.isInteger(+(+v).toFixed(6)) || !parts.what ? '' : `, so it takes ${n} ${parts.what} (rounded up)`}`; } };      // 9 adults at half a pizza, 5 kids at a quarter
+            const all = C.atEach(message, before); if (all) return { params: { expression: all.expression }, as: (v) => C.shown(all.expression, v, message + ' total price', before) };      // "and at 14.50 each?"
+            if (!/\d/.test(words) && !(wish === 'sum' && /\d/.test(S.digits(S.hear(lately))))) return null;
+            const own = C.read(read || '', message), follows = !own && before.length && (!/\d[^\d.]+\d/.test(words) || /^(?:and|then|plus|what if|but|now)\b|\b(?:divide|split|add|take|double|halve|times|minus|plus|to|of|from|off) (?:that|it|those|this)\b|\bthe same\b/.test(words)) && /\d/.test(S.digits(S.hear(lately))) ? lately : '';
+            const sum = await writtenSum(message, follows, turn, own);
+            if (!sum || sum.unsure) return sum;
+            if (!C.priced(sum.expression, message)) return { unsure: true };      // a price for each one has to stand for all of them
+            if (follows && C.given(lately).some(n => Math.abs(n - sum.value) < 0.006)) return { unsure: true };      // "and if jo drops out?", and out came the same as before
+            return { params: { expression: sum.expression }, as: (v) => C.shown(sum.expression, v, message, before) };
+        }
+
+        // "louder", "a bit softer" while a tone plays: it glides there, never past the limit. The slider shows it.
+        function turnVolume(way) {
+            const slider = document.getElementById('solfeggioVolume'), was = Math.max(1, parseInt(slider.value) || 1);
+            const now = way > 0 ? Math.min(MAX_VOLUME, Math.max(was + 1, Math.round(was * 1.6))) : Math.max(1, Math.min(was - 1, Math.round(was / 1.6)));
+            slider.value = now; updateSolfeggioSettings(); persistSoundSettings();
+            return now === was ? 0 : way;
+        }
+        const TURNED = { '1': 'You have just turned the tone up a little, as they asked. Say so in one short sentence.', '-1': 'You have just turned the tone down a little, as they asked. Say so in one short sentence.',
+                         'top': 'They want the tone louder, and it is already at the loudest this page plays, to protect their hearing. Say that in one or two kind sentences. The volume of their own device may have room.', 'low': 'They want the tone softer, and it is already at its softest. Say that in one kind sentence, and that the volume of their own device can go lower, or that you can stop it.' };
+        let turned = null;       // the volume was just moved, or could not be: she says so
+
+        let hushed = null;       // they said "stop" and the sound went off: she says so. { rest } = what else they said
+        // Nothing is drawn, played or worked out while somebody may be in danger, asked for or not. She is told what to say, and that is all.
+        function perilTurn(message, peril, before) {
+            const S = window.SophiaSense, s = S.sense(message, { before }), asked = s.asked || (s.move === 'run' && !HELPERS.test(s.tools[0]) ? s.tools[0] : undefined);
+            if (asked) peril = { ...peril, asked };      // her answer says that she leaves it
+            return { move: 'listen', used: false, danger: peril, risk: true, cared: true, note: S.guide('listen', { danger: peril }) + (asked ? `\n\n(They asked you to ${S.OFFERS[asked]}. Nothing was done, and that is right: say in a few words that you leave it for now.)` : '') };
+        }
+        const HELPERS = /^(?:web_search|calculator|dataProcessor|textAnalysis|imageInfo|audioAnalysis)$/;      // these may still help when somebody's life is the subject; cards, charts and sounds may not
+        async function senseTurn(message, files, turn) {
+            if (!senseReady() || !message) return TALK;
+            const before_ = talkBefore(1), seen = seenNow && seenNow.text === message ? seenNow : lookAt(message, before_), peril = seen.peril; if (peril) { hushed = turned = null; return perilTurn(message, peril, before_); }
+            const whole = message, off = hushed; hushed = null;
+            const S0 = window.SophiaSense, aside = turned ? S0.beside(message) : ''; let shifted = '';      // "turn it down a touch" in the middle of a story: the order is done, and the story is answered
+            if (aside) { shifted = '\n\n(' + TURNED[turned] + ' Then answer what else they told you.)'; turned = null; message = aside; }
+            const moved = turned; turned = null; if (moved) return { ...TALK, note: '\n\n(' + TURNED[moved] + ')' };
+            if (off && !off.rest) return { ...TALK, off: true, note: '\n\n(You have just turned the sound off, as they asked. Say so in one short, kind sentence.)' };
+            if (off) message = off.rest;      // "stop it, it hurts my ears": the order is done, and the rest is answered
+            const S = window.SophiaSense, has = whatSheHas(files);
+            const before = chatHistory.slice(0, -1).filter(m => m.role !== 'system');
+            const ctx = { before: before.slice(-4), headband: has.headband, web: has.web, divination: window.Divination, sent: files.map(f => f.type + ' ' + f.name).join(' '),
+                          monthFirst: /^(en-US|en$|en-PH|es-PR)/.test(navigator.language || ''), playing: tonePlays() ? solfeggioSettings.currentFrequency : null,
+                          earlier: before.slice(-8),      // an offer she made a few lines ago may still be taken up
+                          played: before.filter(m => m.role === 'assistant').map(m => +(/\b(\d{3,4}) Hz\b/.exec(m.reached || m.content) || [])[1]).filter(Boolean) };
+            ctx.cared = true;      // the 988 line is looked after below
+            ctx.settled = true;      // and what was said a moment ago, by lookAt() above
+            ctx.talk = before;     // a no is remembered for the whole talk
+            const now_ = toneOn(); if (now_) { ctx.playing = now_.hz; ctx.left = Math.max(1, Math.round((now_.ends - Date.now()) / 1000)); ctx.long = now_.seconds; }      // the tone she put on herself: "longer", "another one", "how long is left" are about that
+            S.setLadder(AETHERIA_FREQUENCIES);
+            S.notesOpen = () => !!db;      // whether what she is asked to remember can go into her notes
+            const s = S.sense(message, ctx), said = s.said || message;      // said: the sentence of theirs that asks for it
+            longAsked = s.long || S.seconds(S.digits(S.hear(said)));
+            const last = before.filter(m => m.role === 'assistant').slice(-RIFF_REST);
+            const memo = last.slice(-2).filter(m => m.reached).map(m => m.reached).pop();
+            const named = S.named(message, window.Divination);
+            const ready = (tool) => { const params = S.repair(tool, { ...S.details(tool, said, ctx), ...(s.question ? { question: s.question } : {}) }, tools[tool]); return { tool, params, need: S.missing(tool, params, has) }; };
+            const moon = getMoonPhase(new Date()).name, now = new Date().toLocaleString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+            const know = S.know(message, { moon, now, local: shouldUseLocal(), wish: s.wish, divination: window.Divination, before, phase: (d) => getMoonPhase(d).name });
+            const say = (move, g = {}) => ({ move, note: S.guide(move, { named, memo, know, body: s.body, glad: s.glad || S.glad(message) || (s.move === 'talk' && !S.sad(message) && S.glad((before.filter(m => m.role === 'user').pop() || {}).content || '')), going: before.length > 0, gist: S.gist(message, before), sore: [message, ...before.filter(m => m.role === 'user').slice(-2).map(m => m.content)].some(S.sore), ...g }), used: !!g.facts, tool: g.tool, also: g.also, facts: g.facts, risk: !!g.risk, hands: !!g.hands, waiting: g.waiting, place: g.place });
+            const on = (tool) => tools[tool] && tools[tool].enabled;
+            const wanted = +(/\b(\d{1,2}) (?:\w+ )?(?:cards?|runes?)\b/.exec(S.digits(S.hear(message))) || [])[1];
+            const count = (facts) => { const n = facts.split('\n').length; return s.tools[0] === 'solfeggioGenerator' && (longAsked > 600 || S.seconds(S.digits(S.hear(message))) > 600) ? '\nThey asked for longer. Ten minutes is the longest one tone plays: say so in a few words.' : /^(?:tarot_draw|rune_cast)$/.test(s.tools[0]) && wanted && wanted !== n && !s.each ? `\nThey asked for ${wanted}, and this spread has ${n}: say so in a few words.` : ''; };
+            let move = s.move, done = null;
+            // What was counted or worked out, shown and told. In a moment that is for listening it stays a quiet fact.
+            const reckoned = async (won) => {
+                if (won.unsure) return { ...say('talk', { unsure: true }), unsure: true };
+                if (won.days) { addMessageToUI('system', reachedCardHTML('dayCount', null, null, won.days, false)); return { ...say('run', { tool: 'dayCount', facts: won.days }), sure: !!won.sure }; }
+                const got = await reach('calculator', won.params, has, turn, false, won.as);
+                return got && got.facts ? { ...say('run', { tool: 'calculator', facts: got.facts }), sure: !!won.sure } : null;
+            };
+            const care = typeof careCheck === 'function' && careKind(whole, !!off);
+            let extra = off ? '\n\n(They asked you to turn the sound off, and you have done it. The sound that was playing is off now: say that first, in a few words. Never say that you cannot.)' : '';
+            if (shifted) extra += shifted;
+            if ((off || shifted) && /^(?:act|offer)$/.test(move)) move = 'talk';      // they have just said what they want with the sound: nothing else is put before them
+            if ((care || s.asked || s.risk) && !(move === 'run' && HELPERS.test(s.tools[0]))) {   // perhaps about a friend: the 988 line is up already, and nothing is drawn or played, asked or not
+                if (move === 'run' || s.asked) extra += `\n\n(They asked you to ${S.OFFERS[s.asked || s.tools[0]]}. Not now, and nothing was done: say gently in one sentence that you leave that, because what they told you matters more.)`;
+                move = 'listen';
+            }
+            let left = null;      // what they asked for and do not get just now: her answer says so
+            // it was a danger a moment ago: nothing is offered yet, and what they ask for is left for now, unless it was a false alarm
+            if (seen.hold && /^(?:run|act|offer)$/.test(move) && !(move === 'run' && (HELPERS.test(s.tools[0]) || seen.hold === 'unasked'))) {
+                if (move === 'run') extra += `\n\n(They asked you to ${S.OFFERS[s.tools[0]]}. Not now, and nothing was done: say gently in one sentence that you leave that for a little while.)`;
+                if (move === 'run') left = s.tools[0];
+                move = move === 'run' ? 'listen' : 'talk';
+            }
+            if (seen.hint) extra += seen.hint;
+            if (/^(?:act|offer)$/.test(move) && files.some(f => f.type === 'image')) move = 'talk';      // they came to show her a picture: she looks at that, and offers nothing else
+
+            if (move === 'run' && tools[s.tools[0]]) {
+                const r = ready(s.tools[0]), also = (tool) => care ? null : S.also(message, ctx, tool);
+                const sumToo = s.more && !care ? await counted(s.more.said, [], turn, s.more.wish, ctx) : null, first = sumToo && !sumToo.unsure ? await reckoned(sumToo) : null;      // "how many grams is 6 ounces, and then a card"
+                // The numbers are there and the page cannot read the sum, or only a part of it: it is written down for it.
+                const sums = /^(?:calculator|dataProcessor)$/.test(r.tool), line = sums && !r.need && r.params.expression ? r.params.expression + ' = 0' : '';
+                const won = sums && (/^(?:sum|numbers)$/.test(r.need) || line && S.halfRead(line, message)) ? await counted(said, before, turn, 'sum', ctx, r.params.expression) : null;
+                if (won) done = await reckoned(won);
+                if (done) { /* worked out */ }
+                else if (/^(?:sum|numbers)$/.test(r.need) && /\d/.test(S.digits(S.hear(message)))) move = 'talk';      // she answers it herself
+                else if (r.need) {
+                    done = say('run', { tool: r.tool, need: r.need, waiting: { tool: r.tool, params: r.params } });
+                    const more = also(r.tool), m = more && { tool: more.tool, params: S.repair(more.tool, S.details(more.tool, more.text, ctx), tools[more.tool]) }, two = m && !S.missing(m.tool, m.params, has) ? await reach(m.tool, m.params, has, turn, false) : null;      // the other thing they asked for can be done now
+                    if (two && two.facts) done = say('run', { tool: m.tool, facts: two.facts + '\nThey also asked you to ' + S.OFFERS[r.tool] + ': say that in one sentence.', waiting: { tool: r.tool, params: r.params } });
+                }
+                else {
+                    const got = s.each ? await oneEach(r, s.each, has, turn) : await reach(r.tool, r.params, has, turn, false, r.tool === 'calculator' && window.SophiaCounts ? (v) => SophiaCounts.shown(r.params.expression, v, said, before) : undefined);      // money with two places, and boxes whole
+                    done = !got ? say('run', { tool: r.tool, need: 'That did not work just now. Say so plainly in one sentence, and ask them to try once more. Do not invent a result.' })
+                         : got.ask ? say('run', { tool: r.tool, need: 'Before the chart can be drawn: ' + got.ask + '\nAsk them for this in your own warm words, in two sentences. Do not invent a chart.', waiting: { tool: r.tool, params: r.params }, place: /\bplace\b|coordinates/i.test(got.ask) && (r.params.birth_place || true) })
+                         : say('run', first ? { tool: 'calculator', also: r.tool, facts: first.facts + '\n\n' + got.facts + count(got.facts) } : { tool: r.tool, facts: got.facts + count(got.facts) });
+                    const more = got && got.facts && also(r.tool), m = more && { tool: more.tool, params: S.repair(more.tool, S.details(more.tool, more.text, ctx), tools[more.tool]) };      // "draw me a card and cast a rune"
+                    if (m && !S.missing(m.tool, m.params, has)) { const two = await reach(m.tool, m.params, has, turn, false); if (two && two.facts) done = say('run', { tool: r.tool, also: m.tool, facts: got.facts + '\n\n' + two.facts }); }
+                }
+            } else if ((!riffing() || turnedDown()) && (move === 'act' || move === 'offer')) move = 'talk';
+            if (!done && /^(?:days|sum)$/.test(s.wish || '')) {
+                const won = move === 'listen' ? (c => c && { days: c.line })(window.SophiaCounts && SophiaCounts.count(said, { before, monthFirst: ctx.monthFirst, strict: s.wish === 'sum' }) || (w => w && w.days && { line: w.days })(window.SophiaCounts && SophiaCounts.sure(said, before.slice(-8)))) : await counted(said, before, turn, s.wish, ctx);
+                if (won && move === 'listen') know.push(won.days);
+                else if (won) done = await reckoned(won);
+            }
+            if (!done && move === 'talk' && s.wish === 'hands' && !S.onlyTold(message)) done = say('talk', { hands: true, writing: S.writing(message) });
+            if (!done && move === 'act') {
+                // Not again so soon, and not on top of a reading they are answering.
+                if (last.some(m => m.riff) || (last.length && last[last.length - 1].reached)) move = 'talk';
+                else for (const name of s.tools) {
+                    if (S.NEVER_UNASKED.includes(name) || !on(name)) continue;
+                    const r = ready(name); if (r.need) continue;
+                    // One card or one rune is enough when nobody asked, and the question is what they said.
+                    if (/^(tarot_draw|rune_cast)$/.test(name) && !r.params.spread) r.params.spread = 'single';
+                    if (tools[name].params && tools[name].params.question) r.params.question = message.slice(0, 200);
+                    if (r.params.question && message.length > 200) { const own = S.question(message); if (own && own.length < 200) r.params.question = own; else delete r.params.question; }      // a long story is not cut off in the middle
+                    const got = await reach(name, r.params, has, turn, true);
+                    if (got && got.facts) { done = { ...say('act', { tool: name, facts: got.facts }), riff: true }; break; }
+                }
+                if (!done && move === 'act') move = 'offer';
+            }
+            if (!done && move === 'offer') {
+                const name = s.tools.find(n => on(n) && !/headband|books|web/.test(S.missing(n, S.details(n, message, ctx), has) || ''));
+                const asked = String((last[last.length - 1] || {}).content || '').trim(), twice = name && (asked.endsWith(S.ASKING[name] || '\n') || name === 'solfeggioGenerator' && /Shall I play the first tone, \d+ Hz, now\?$/.test(asked));      // never the same offer twice running
+                if (name && !twice) { done = say('offer', { tool: name, offer: S.OFFERS[name], ...(name === 'biorhythm_calc' ? { waiting: { tool: name, params: {} } } : {}) }); const was = last.slice(-2).map(m => m.waiting).filter(Boolean).pop(); if (was && was.tool === name && name === 'astrology_report') Object.assign(done, { still: S.BIGGER, waiting: was }); } else move = 'talk';
+            }
+            if (!done && !tonePlays() && S.loudness(message) && message.split(/\s+/).length <= 7) know.push('No tone is playing now, so there is nothing to turn up or down. You can offer to play one.');
+            done = done || say(move === 'run' ? 'talk' : move);
+            if (s.risk) done = say('listen', { risk: true });
+            if (s.hint && !done.facts) extra += '\n\n(' + s.hint + ')';      // what the moment is: a question back about her offer, a joke, "just your company"
+            if (s.after && done.facts) extra += '\n\n(' + s.after + ')';      // what was done for an order to the tone that plays, or for "one more"
+            if (/: this kind of session stops at/.test(done.facts || '')) extra += '\n\n(They asked for a longer session. This is the longest one there is of this kind: say so in a few words, and how many minutes it has.)';
+            const next = done.facts && S.later(message, done.tool); if (next) extra += '\n\n(They also want you to ' + S.OFFERS[next] + ' afterwards. That was not done yet: say that it comes next, and that they only have to tell you when.)';
+            if (off) done = { ...done, quieted: true };      // settle() sees to it that she does not say the opposite
+            if (s.back && !done.facts) extra += '\n\n(They asked for something and took it back in the same breath. Nothing was drawn and nothing plays, and that is fine.)';
+            if (s.errand && done.facts) extra += '\n\n(They also asked for something outside this chat, such as the lights or a message. You cannot do that part: say so in a few words.)';
+            if (done.tool === 'solfeggioGenerator' && done.facts && move === 'run' && S.atTheEnd(message, ctx.before, ctx)) extra += '\n\n(They asked for a lower tone. This is the lowest of the tones you have, and it plays once more: say that plainly.)', done = { ...done, lowest: true };
+            if (extra) done = { ...done, note: done.note + extra };
+            if (s.ask && done.move === 'offer' && !done.still) done = { ...done, still: s.ask };      // the question in words that fit the matter
+            if (seen.how) done = { ...done, how: seen.how };      // the first plain wish after a dark moment: she asks once how they are
+            if (s.peace) done = { ...done, peace: s.peace };      // what is not to be offered in this answer, see settle()
+            if (care) done = { ...done, cared: true };
+            if (left) done = { ...done, left };
+            done = { ...done, all: before.filter(m => m.role === 'user').map(m => m.content).concat(message).join('\n'), lies: S.lain(before), lay: before.filter(m => m.role === 'assistant').slice(-2).map(m => m.reached).filter(Boolean).pop() || null };      // what they said, and what lies there: her answer is held against it
+            console.log('🔮 [Sense] ' + s.move + (s.tools.length ? ' (' + s.tools.join(', ') + ')' : '') + ' → ' + done.move + (done.tool ? ' · ' + done.tool : ''));
+            return done;
+        }
+
         // Message Handling
-        async function sendMessage() {
+        async function sendMessage(given) {
             const input = document.getElementById('messageInput');
             const message = input.value.trim();
 
             if (!message && currentFiles.length === 0) return;
 
-            const care = careFirst(message);
+            const care = careFirst(message) || (senseReady() && SophiaSense.atRisk(message) ? 'maybe' : null);
             if (care === 'now') { if (careUp()) input.value = ''; return; }
+            const seen = given ? { peril: senseReady() ? SophiaSense.danger(message, talkBefore()) : null, now: watching } : lookAt(message, talkBefore()), peril = seen.peril; if (peril && tonePlays()) stopAllSound();      // somebody has to be called, or to be heard
+            // "stop" stops the sound at once, also while she is writing and when no model is loaded. What else they said is never lost with it
+            const stop = senseReady() && tonePlays() ? SophiaSense.hush(message) || (SophiaSense.wantsQuiet(message) ? { rest: message.split(/\s+/).length > 9 ? message : '' } : null) : null;
+            const way = senseReady() && tonePlays() && !stop ? SophiaSense.loudness(message, talkBefore()) : 0;
+            if (way) { const did = turnVolume(way); if (sophiaBusy || !modelIsSet()) { input.value = ''; return; } turned = did || (way > 0 ? 'top' : 'low'); }
+            if (stop) { stopAllSound(); if (sophiaBusy || !modelIsSet()) { if (!stop.rest) { input.value = ''; return; } } else hushed = stop; }
+            // one sentence of a long message asks for it to end: the sound goes, and everything else they said is answered
+            if (!stop && !way && senseReady() && tonePlays() && window.SophiaSafety && SophiaSafety.endsIt(message) && !SophiaSense.keepsOn(message)) { stopAllSound(); if (!sophiaBusy && modelIsSet()) hushed = { rest: message }; }
+            if (sophiaBusy && peril) showHelp(message, peril, care);      // the number does not wait for her
+            if (sophiaBusy) { showStatus('Sophia is still answering. Your words stay in the box.', 'info'); return; }   // one answer at a time: what was typed stays in the box
             const turn = careCount;   // if the card comes up after this, this turn is cut off
 
+            // The graphics chip stopped after her last reply: fetch the model back first, also when a server could answer.
+            if (config.inferenceMode !== 'remote' && !localInference.ready && localInference.gpuExhausted && !localInference.loading && canComeBack()) {
+                sophiaBusy = true;
+                try { showStatus('The graphics chip stopped. Loading the model again…', 'warning'); await comeBack(); } catch (e) { console.warn('🔮 [Recovery]', e.message); } finally { if (!cutOff(turn)) sophiaBusy = false; }
+                if (cutOff(turn)) return;
+                // They wrote on while it loaded. That is not sent for them, it may be half a sentence, and the care check has to read the whole.
+                if (!given && modelIsSet() && input.value.trim() !== message) { showStatus((localInference.ready ? 'The model is back. ' : '') + 'Send when you are ready.', 'success'); return; }
+            }
             // Nothing can answer yet: say so, keep what was typed, and send nothing anywhere.
             if (!modelIsSet()) {
-                if (care) addMessageToUI('system', careLineHTML());
+                showHelp(message, peril, care);
                 askForModel();
                 return;
             }
@@ -15530,9 +16257,10 @@ ${loading ? 'Send your message again when it is ready.' : 'Without one I cannot 
 
             chatHistory.push(userMessage);
             addMessageToUI('user', fullMessage);
-            if (care) addMessageToUI('system', careLineHTML());
+            const watched = watching; watching = seen.now; seenNow = { ...seen, text: message };      // from here on it counts
+            showHelp(message, peril, care, true);
 
-            input.value = '';
+            if (!given) input.value = '';
             const userFiles = [...currentFiles];
             currentFiles = [];
             renderFilePreviews();
@@ -15540,6 +16268,7 @@ ${loading ? 'Send your message again when it is ready.' : 'Without one I cannot 
             document.getElementById('sendBtn').disabled = true;
             document.getElementById('sendBtn').innerHTML = '<span class="loading"></span>';
             sophiaBusy = true;   // pause proactive insights while this turn generates
+            let sensed = null;   // what was decided and drawn in this turn
 
             try {
                 // Gemma 4 E2B is capable enough for full context — only skip for
@@ -15557,11 +16286,17 @@ ${loading ? 'Send your message again when it is ready.' : 'Without one I cannot 
                     }
                 }
 
+                // Her own sense comes first: what she reaches for is done before the model says a word.
+                sensed = turnSense = given ? { ...TALK, used: true, facts: given === true ? null : given } : await senseTurn(message, userFiles, turn);   // a message the page wrote holds its facts already
+                stopIfCutOff(turn);
+
                 let toolsContext = '';
+                // A local model is not handed the list any more: the page has listened for it. It still hears about
+                // tools people made themselves. A remote model keeps the whole list, unless the thing is done already.
                 // Exclude agentTool-only tools (web_search): they run through the local
                 // agentic loop, not the remote/legacy TOOL_CALL path, so advertising them
                 // here would just invite a stub failure.
-                const enabledTools = Object.values(tools).filter(t => t.enabled && !t.agentTool);
+                const enabledTools = Object.values(tools).filter(t => t.enabled && !t.agentTool && !turnSense.used && !(senseReady() && turnSense.move === 'listen') && (!senseReady() || !shouldUseLocal() || t.custom));
                 // When the agentic loop is active it injects the tool spec into the
                 // SYSTEM prompt itself (agent-core), so skip this user-prompt copy to
                 // avoid double, conflicting instructions for the small model.
@@ -15644,7 +16379,7 @@ ${loading ? 'Send your message again when it is ready.' : 'Without one I cannot 
                 await refreshMemoryContext(message);
                 stopIfCutOff(turn);
 
-                const fullPrompt = message + ragContext + toolsContext + eegContext;
+                const fullPrompt = message + ragContext + toolsContext + eegContext + turnSense.note;
                 
                 if (config.streamingEnabled) {
                     await generateStreamingResponse(fullPrompt, userFiles, turn);
@@ -15661,12 +16396,44 @@ ${loading ? 'Send your message again when it is ready.' : 'Without one I cannot 
             } catch (error) {
                 if (cutOff(turn)) return;   // ended for the card, which has freed the button already
                 console.error('Error:', error);
+                dropStreamingMessage();     // a reply that broke off halfway
                 showStatus('Error: ' + error.message, 'error');
-                const errHint = shouldUseLocal() ? 'local model' : 'remote server';
-                addMessageToUI('assistant', `⚠️ Error with ${errHint}. Please check settings.`);
+                watching = watched;      // the words go back into the box, and what they were is read again
+                noAnswer(error, userMessage, given ? null : message, sensed);
             }
 
             replyIsOver();
+        }
+
+        // No answer came. The chat says who failed: the model here, or a server if they have one. What was drawn for this
+        // message stays known to her. What was typed goes back into the box, unless something new stands there already.
+        function noAnswer(error, asked, typed, sensed) {
+            const input = document.getElementById('messageInput'), server = !error.here && serverIsSet();
+            let line = server && localInference.gpuExhausted && config.inferenceMode !== 'remote' ? 'The model on this device stopped, and your server gave no answer. Load the model again in Setup, or check the address of the server there.'
+                     : server ? 'Your server gave no answer. Check its address in Setup.'
+                     : localInference.ready ? 'The model on this device gave no answer this time.' : 'The model on this device stopped. Load it again in Setup.';
+            if (typed !== null && chatHistory[chatHistory.length - 1] === asked) {
+                if (sensed && sensed.facts) {
+                    chatHistory.push({ role: 'assistant', content: LOST.shown, reached: sensed.facts, ...(sensed.riff ? { riff: true } : {}) });
+                    persistChatHistory();
+                    line += ' What came up for you stays just above, and you can ask me about it.';
+                } else if (!input.value.trim() && !currentFiles.length) {
+                    chatHistory.pop();
+                    input.value = typed;
+                    currentFiles = asked.files;
+                    renderFilePreviews();
+                    line += typed ? ' Your words are back in the box.' : ' What you sent is back below.';
+                }
+            }
+            addMessageToUI('assistant', `⚠️ ${line}` + (localInference.ready ? '' : '\n<button class="btn btn-primary" style="margin-top: 10px;" onclick="openModelSetup()">Open Setup</button>'));
+        }
+
+        // A message the page writes itself (a reading to weave, the night's sleep). What they were typing stays in the box.
+        function sendWritten(text, given) {
+            const input = document.getElementById('messageInput'), typed = input.value;
+            input.value = text;
+            sendMessage(given);
+            input.value = typed;
         }
 
         // ── Remote error reporting ──
@@ -15805,58 +16572,60 @@ ${loading ? 'Send your message again when it is ready.' : 'Without one I cannot 
             return data.choices[0].message.content;
         }
 
+        // Asks the model on this device. When the graphics chip gives up in the middle, the model is fetched back and asked
+        // once more. `ask` opens its own bubble; one that was begun and not finished goes.
+        async function askHere(ask, turn) {
+            try { return await ask(); }
+            catch (localErr) {
+                if (cutOff(turn)) throw localErr;   // not a failure: do not try again, here or on a server
+                console.warn('🔮 [Dispatch] Local failed:', localErr.message);
+                dropStreamingMessage();
+                if (chipStopped(localErr)) for (const recover of recoveries()) {
+                    try {
+                        showStatus('The graphics chip stopped. Loading the model again…', 'warning');
+                        await recover();
+                        stopIfCutOff(turn);
+                        showStatus('The model is back. Trying once more…', 'success');
+                        return await ask();
+                    } catch (retryErr) {
+                        if (cutOff(turn)) throw retryErr;
+                        console.warn('🔮 [Dispatch] Retry after reload also failed:', retryErr.message);
+                        dropStreamingMessage();
+                        if (localInference.ready && !chipStopped(retryErr)) break;      // it is back, and this was something else: no smaller model for that
+                    }
+                }
+                localErr.here = true;       // it was this device that failed, see noAnswer()
+                throw localErr;
+            }
+        }
+        // The model here could not answer. A server of their own may, in the automatic mode; without one this is the end.
+        function orServer(err, turn) {
+            if (cutOff(turn) || !serverIsSet()) throw err;
+            showStatus('The model on this device gave no answer. Asking your server…', 'warning');
+            updateInferenceBadge('remote', 'Remote (API)');
+        }
+
         // ── Dual-mode streaming dispatcher ──
         async function generateStreamingResponse(prompt, files = [], turn = careCount) {
             const messages = buildMessages(prompt, files);
-            let fullResponse = '';
 
             const useLocal = shouldUseLocal();
             console.log(`🔮 [Dispatch] mode=${config.inferenceMode} | useLocal=${useLocal} | localReady=${localInference.ready} | url=${config.serverUrl}`);
 
             if (useLocal) {
                 try {
-                    console.log('🔮 [Dispatch] → Local inference (worker)');
-                    const streamingMessageId = addStreamingMessage();
-                    fullResponse = await generateLocalStreamingResponse(messages, streamingMessageId, turn);
-                    // Not finalised here: the bubble streamed the raw tool protocol,
-                    // so processResponse repaints it clean and closes it.
-                    await processResponse(fullResponse, streamingMessageId, turn);
-                    return;
-                } catch (localErr) {
-                    if (cutOff(turn)) throw localErr;   // not a failure: do not try again, here or on a server
-                    console.warn('🔮 [Dispatch] Local failed:', localErr.message, '→ falling back to remote');
-                    const partial = document.getElementById('streaming-message');
-                    if (partial) partial.remove();
-
-                    // WebGPU device lost — auto-reload and retry once
-                    if (isWebGPUDeviceLost(localErr.message)) {
-                        try {
-                            showStatus('GPU context lost — reloading model...', 'warning');
-                            await reloadLocalModel();
-                            stopIfCutOff(turn);
-                            showStatus('Model recovered — retrying...', 'success');
-                            const retryMsgId = addStreamingMessage();
-                            fullResponse = await generateLocalStreamingResponse(messages, retryMsgId, turn);
-                            await processResponse(fullResponse, retryMsgId, turn);
-                            return;
-                        } catch (retryErr) {
-                            if (cutOff(turn)) throw retryErr;
-                            console.warn('🔮 [Dispatch] Retry after reload also failed:', retryErr.message);
-                            const retryPartial = document.getElementById('streaming-message');
-                            if (retryPartial) retryPartial.remove();
-                        }
-                    }
-
-                    if (config.inferenceMode === 'local' || isExampleUrl(config.serverUrl)) throw localErr;
-                    showStatus('Local model error — falling back to remote API...', 'warning');
-                    updateInferenceBadge('remote', 'Remote (API)');
-                }
+                    return await askHere(async () => {
+                        const id = addStreamingMessage();
+                        // Not finalised here: the bubble streamed the raw tool protocol,
+                        // so processResponse repaints it clean and closes it.
+                        await processResponse(await generateLocalStreamingResponse(messages, id, turn), id, turn);
+                    }, turn);
+                } catch (e) { orServer(e, turn); }
             }
 
             // Remote path
             console.log('🔮 [Dispatch] → Remote API:', config.serverUrl, '| model:', config.remoteModel || '(none)');
-            fullResponse = await generateRemoteStreamingResponse(messages, null, turn);
-            await processResponse(fullResponse, STREAM_MSG_ID, turn);
+            await processResponse(await generateRemoteStreamingResponse(messages, null, turn), STREAM_MSG_ID, turn);
         }
 
         // ── Dual-mode non-streaming dispatcher ──
@@ -15871,31 +16640,8 @@ ${loading ? 'Send your message again when it is ready.' : 'Without one I cannot 
             console.log(`🔮 [Dispatch] mode=${config.inferenceMode} | useLocal=${useLocal} | stream=false`);
 
             if (useLocal) {
-                try {
-                    console.log('🔮 [Dispatch] → Local inference (worker)');
-                    return await generateLocalResponse(messages, turn);
-                } catch (localErr) {
-                    if (cutOff(turn)) throw localErr;
-                    console.warn('🔮 [Dispatch] Local failed:', localErr.message, '→ falling back to remote');
-
-                    // WebGPU device lost — auto-reload and retry once
-                    if (isWebGPUDeviceLost(localErr.message)) {
-                        try {
-                            showStatus('GPU context lost — reloading model...', 'warning');
-                            await reloadLocalModel();
-                            stopIfCutOff(turn);
-                            showStatus('Model recovered — retrying...', 'success');
-                            return await generateLocalResponse(messages, turn);
-                        } catch (retryErr) {
-                            if (cutOff(turn)) throw retryErr;
-                            console.warn('🔮 [Dispatch] Retry after reload also failed:', retryErr.message);
-                        }
-                    }
-
-                    if (config.inferenceMode === 'local' || isExampleUrl(config.serverUrl)) throw localErr;
-                    showStatus('Local model error — falling back to remote API...', 'warning');
-                    updateInferenceBadge('remote', 'Remote (API)');
-                }
+                try { return await askHere(() => generateLocalResponse(messages, turn), turn); }
+                catch (e) { orServer(e, turn); }
             }
 
             console.log('🔮 [Dispatch] → Remote API:', config.serverUrl);
@@ -15941,6 +16687,7 @@ ${loading ? 'Send your message again when it is ready.' : 'Without one I cannot 
             // Work backwards through history to include as much as possible
             for (let i = chatHistory.length - 1; i >= 0; i--) {
                 if (chatHistory[i].role === 'system') continue;
+                if (i === chatHistory.length - 1 && chatHistory[i].role === 'user' && prompt.startsWith(chatHistory[i].content.split('\n\nAttached files: ')[0])) continue;   // the prompt itself: once is enough
                 
                 const msgTokens = Math.ceil(chatHistory[i].content.length / 4);
                 if (historyTokens + msgTokens <= availableTokens) {
@@ -16016,6 +16763,7 @@ ${loading ? 'Send your message again when it is ready.' : 'Without one I cannot 
             const skipToolProcessing = shouldUseLocal() && !config.fullPromptLocal && !syncToolsEnabled();
 
             // Check for dynamic tool creation by Sophia
+            let made = false, shown = !!turnSense.facts, lost = false;      // a tool was made; something stands above; her words about it did not come
             const toolCreationRegex = skipToolProcessing ? null : /CREATE_TOOL:\s*(\{[\s\S]*?\})\s*END_TOOL/g;
             let toolMatch;
             
@@ -16050,6 +16798,7 @@ ${loading ? 'Send your message again when it is ready.' : 'Without one I cannot 
                         `);
                         
                         // Remove the tool creation syntax from response
+                        made = true;
                         response = response.replace(toolMatch[0], '');
                     }
                 } catch (error) {
@@ -16167,6 +16916,13 @@ ${loading ? 'Send your message again when it is ready.' : 'Without one I cannot 
                 const re = /<tool_call>\s*([\s\S]*?)\s*<\/tool_call>/g;
                 let m;
                 while ((m = re.exec(text)) !== null) {
+                    const fn = /<function=([A-Za-z_]\w*)>([\s\S]*?)(?:<\/function>|$)/.exec(m[1]);
+                    if (fn) {
+                        const params = {};
+                        for (const p of fn[2].matchAll(/<parameter=([A-Za-z_]\w*)>\n?([\s\S]*?)\n?<\/parameter>/g)) params[p[1]] = /^\s*(?:[\[{"']|-?\d+(?:\.\d+)?\s*$|(?:true|false|null|none)\s*$)/i.test(p[2]) ? parsePyLiteral(p[2]) : p[2].trim();
+                        calls.push({ tool: fn[1], params, raw: m[0] });
+                        continue;
+                    }
                     const v = parsePyLiteral(m[1]);
                     const o = Array.isArray(v) ? v[0] : v;
                     const tool = o && typeof o === 'object' && (o.name || o.tool);
@@ -16329,6 +17085,8 @@ ${loading ? 'Send your message again when it is ready.' : 'Without one I cannot 
             // Leaving either in is what made Sophia appear to talk in protocol.
             for (const c of toolCalls) finalResponse = finalResponse.split(c.raw).join('');
             for (const block of unparsedToolBlocks) finalResponse = finalResponse.split(block).join('');
+            if (senseReady() && shouldUseLocal()) finalResponse = SophiaSense.tidy(finalResponse, turnSense.note, response.length > 3 * Math.min(replyRoom() || config.maxTokens, localGenerationCap(4096).cap));
+            if (senseReady() && turnSense.danger && !shouldUseLocal()) finalResponse = SophiaSense.settle(finalResponse, turnSense);      // a model on a server may forget it, too
             finalResponse = finalResponse.trim();
 
             // The live bubble streamed the raw protocol, so repaint it with the clean
@@ -16360,10 +17118,40 @@ ${loading ? 'Send your message again when it is ready.' : 'Without one I cannot 
                 `);
             }
 
+            // What she says she is drawing, she really draws: a small model likes to say "let me pull a card" and make one up.
+            const claimed = senseReady() && shouldUseLocal() && !toolCalls.length && !turnSense.used ? promisedNow(finalResponse) || SophiaSense.claims(finalResponse) : null;
+            if (claimed && tools[claimed.tool] && tools[claimed.tool].enabled) {
+                finalResponse = finalResponse.slice(0, claimed.at).trim();
+                toolCalls.push({ tool: claimed.tool, params: claimed.params, raw: '', wished: !!claimed.wished });
+                if (claimed.wished) turnSense = { ...turnSense, move: 'run' };      // they did ask for it
+                if (streamId) { const bubble = [...document.querySelectorAll('.message.assistant .message-content')].pop(); if (bubble && !finalResponse) bubble.closest('.message').remove(); else if (bubble) bubble.innerHTML = (initialReasoningHTML + replyHTML(finalResponse)).replace(/\n/g, '<br>'); }
+            }
+            let reachedNow = turnSense.facts || null;
+
             for (const match of toolCalls) {
                 try {
                     const toolName = match.tool;
-                    const params = normalizeToolParams(match.params);
+                    if (turnSense.used) { console.warn('🔮 [Sense] already done this turn, left out: ' + toolName); continue; }
+                    let params = normalizeToolParams(match.params);
+
+                    if (senseReady() && tools[toolName] && !tools[toolName].custom) {
+                        // Nobody asked: her own rules hold for a call the model wrote, too.
+                        const barred = turnSense.move !== 'run' && (!tools[toolName].enabled || !riffing() || turnedDown() || resting() || (turnSense.peace || {}).cards || (turnSense.peace || {}).draw || /^(?:listen|offer)$/.test(turnSense.move) || SophiaSense.NEVER_UNASKED.includes(toolName));
+                        if (barred && finalResponse) continue;
+                        const lastAsk = (chatHistory.filter(m => m.role === 'user').pop() || {}).content || '', has = whatSheHas([]);
+                        params = SophiaSense.repair(toolName, { ...SophiaSense.details(toolName, lastAsk, {}), ...SophiaSense.repair(toolName, params, tools[toolName]) }, tools[toolName]);
+                        const need = barred ? 'Nothing was drawn or played. Answer what they said in a few plain sentences.' : SophiaSense.missing(toolName, params, has), got = need ? null : await reach(toolName, params, has, turn, !match.wished);
+                        if (got && got.facts) { shown = true; reachedNow = got.facts; turnSense = { ...turnSense, used: true, tool: toolName, also: null, facts: got.facts, riff: turnSense.move !== 'run' }; }
+                        const note = SophiaSense.guide('run', { tool: toolName, ...(got && got.facts ? { facts: got.facts } : { need: got && got.ask || need || 'That did not work just now. Say so plainly in one sentence. Do not invent a result.' }) }).trim();
+                        const said = finalResponse, prompt = note + (said ? ' You have already started speaking, just above: carry straight on, do not greet them again and do not say the same things twice.' : '');
+                        lost = true;
+                        const more = config.streamingEnabled ? await streamFollowUp(prompt, said, turn) : await generateResponse(prompt, [], said, turn);
+                        if (cutOff(turn)) return;
+                        const clean = more && shouldUseLocal() ? SophiaSense.tidy(more, note) : (more || '').trim();
+                        if (clean) { lost = false; finalResponse += (finalResponse ? '\n\n' : '') + clean; }
+                        if (config.streamingEnabled && more && clean !== more.trim()) { const b = [...document.querySelectorAll('.message.assistant .message-content')].pop(); if (b && !clean) b.closest('.message').remove(); else if (b) b.innerHTML = replyHTML(clean).replace(/\n/g, '<br>'); }
+                        continue;
+                    }
 
                     const toolResult = executeTool(toolName, params);
 
@@ -16383,6 +17171,7 @@ ${loading ? 'Send your message again when it is ready.' : 'Without one I cannot 
                             ${provHTML}
                         </div>
                     `);
+                    shown = lost = true;
 
                     // Interpret the result. This used to run only when streaming was on
                     // AND was then never rendered — the text was appended to
@@ -16400,6 +17189,7 @@ ${loading ? 'Send your message again when it is ready.' : 'Without one I cannot 
                         : await generateResponse(followUpPrompt, [], spokenSoFar, turn);
                     if (cutOff(turn)) return;   // no next tool, nothing kept, nothing said
                     if (followUp && followUp.trim()) {
+                        lost = false;
                         finalResponse += (finalResponse ? '\n\n' : '') + followUp.trim();
                     }
 
@@ -16409,10 +17199,20 @@ ${loading ? 'Send your message again when it is ready.' : 'Without one I cannot 
                 }
             }
 
+            // No empty box and no silence: when her words did not come, a plain line says so.
+            if (lost || !finalResponse) {
+                const line = shown ? LOST.shown : made ? LOST.made : LOST.words;
+                finalResponse += (finalResponse ? '\n\n' : '') + line;
+                if (config.streamingEnabled) addMessageToUI('assistant', line);
+            }
+
             const assistantMessage = {
                 role: 'assistant',
                 content: finalResponse
             };
+            if (reachedNow) assistantMessage.reached = reachedNow;          // what was drawn, so the next turn can speak of it
+            if (turnSense.riff) assistantMessage.riff = true;
+            if (turnSense.waiting) assistantMessage.waiting = turnSense.waiting;   // she asked for a detail: the next message may hold it
 
             // chatHistory carries the answer only — never the reasoning. The <details>
             // is display, appended after the push so it can't be replayed next turn.
@@ -16439,6 +17239,18 @@ ${loading ? 'Send your message again when it is ready.' : 'Without one I cannot 
         // two collide on the same element. This is why processResponse() closes the
         // main bubble before it renders tool cards or streams a follow-up.
         const STREAM_MSG_ID = 'streaming-message';
+
+        // What stands where her words should be when none came. It is kept in the talk as well, together with what was drawn:
+        // she knows of it in the next turn, and does not draw again.
+        const LOST = { shown: 'It is here, just above. I lost my words for it just now, so please ask me about it once more.',
+                       words: 'I lost my words just now. Please say that once more.', made: 'The new tool is ready.' };
+
+        // Takes away a bubble that will not be finished, and what was still to be painted into it.
+        function dropStreamingMessage() {
+            cancelPendingStreamPaint();
+            document.getElementById(STREAM_MSG_ID)?.remove();
+            document.getElementById('connectionDot').classList.remove('streaming');
+        }
 
         function addStreamingMessage() {
             const container = document.getElementById('chatContainer');
@@ -16495,17 +17307,19 @@ ${loading ? 'Send your message again when it is ready.' : 'Without one I cannot 
 
         async function streamFollowUp(prompt, spoken, turn = careCount) {
             const messages = withSpokenTurn(buildMessages(prompt, []), spoken);
-            const id = addStreamingMessage();
-            try {
-                const text = shouldUseLocal()
-                    ? await generateLocalStreamingResponse(messages, id, turn)
-                    : await generateRemoteStreamingResponse(messages, id, turn);
+            const close = (text) => {
                 const reasoning = consumePendingReasoningHTML();
-                if (reasoning) updateStreamingMessage(id, reasoning + replyHTML(text));
+                if (!(text || '').trim()) { dropStreamingMessage(); return ''; }     // nothing came: no empty box
+                if (reasoning) updateStreamingMessage(STREAM_MSG_ID, reasoning + replyHTML(text));
+                finalizeStreamingMessage(STREAM_MSG_ID);
                 return text;
-            } finally {
-                if (!cutOff(turn)) finalizeStreamingMessage(id);   // the card has taken this bubble away already
+            };
+            if (shouldUseLocal()) {
+                try { return await askHere(async () => close(await generateLocalStreamingResponse(messages, addStreamingMessage(), turn)), turn); }
+                catch (e) { orServer(e, turn); }
             }
+            try { return close(await generateRemoteStreamingResponse(messages, null, turn)); }
+            catch (e) { if (!cutOff(turn)) dropStreamingMessage(); throw e; }     // the card has taken this bubble away already
         }
 
         /* ══════════════════════════════════════════════════════════════════
@@ -17162,7 +17976,8 @@ ${loading ? 'Send your message again when it is ready.' : 'Without one I cannot 
 
         function clearChat() {
             if (confirm('Clear chat history? This cannot be undone.')) {
-                chatHistory = [];
+                endReplies();       // the page goes on for a moment: a reply still on its way would be saved into the empty chat
+                chatHistory = []; watching = null;
                 estimatedTokens = 0;
                 localStorage.removeItem('sophiaUnifiedHistory');
                 location.reload();
@@ -18608,6 +19423,14 @@ ${loading ? 'Send your message again when it is ready.' : 'Without one I cannot 
             // Auto-test volume for immediate feedback (once tones have been accepted)
             if (soundNoteSeen() && !tonePlays()) setTimeout(() => testCurrentVolume(), 200);
         }
+
+        // The tone she plays in the chat: which one it is, and when it ends. One at a time: the one before it glides away when the next begins.
+        let chatTone = null;
+        function oneTone(osc, gain, hz, seconds) {
+            const was = toneOn(); chatTone = { osc, gain, hz, seconds, ends: Date.now() + seconds * 1000 };
+            if (was) { looseTones.delete(was.osc); fadeOutTone(was.gain, [was.osc]); }
+        }
+        const toneOn = () => chatTone && looseTones.has(chatTone.osc) ? chatTone : null;
 
         // A tone that plays glides to the new volume by itself: a test tone on top of it would only make it louder.
         const tonePlays = () => !!(solfeggioSettings.oscillator || looseTones.size);
@@ -23673,11 +24496,8 @@ Please give me a natural, warm sleep report with insights about my sleep quality
 
             // Auto-send to Sophia
             if (!modelIsSet()) { askForModel(); return; }
-            const input = document.getElementById('messageInput');
-            if (input) {
-                input.value = prompt;
-                if (typeof sendMessage === 'function') sendMessage();
-            }
+            if (sophiaBusy) { setTimeout(generateMorningReport, 2000); return; }
+            sendWritten(prompt, true);
         }
 
         function exportSleepSession() {

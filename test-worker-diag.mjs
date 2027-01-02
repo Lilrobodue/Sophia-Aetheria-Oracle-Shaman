@@ -88,6 +88,9 @@ export const AutoTokenizer = { from_pretrained: async () => ({}) };
 export class Gemma4ForConditionalGeneration {}
 export class Qwen3_5ForConditionalGeneration {}
 export class RawImage {}
+export class InterruptableStoppingCriteria { reset() {} interrupt() {} }
+export class LogitsProcessor {}
+export class LogitsProcessorList { constructor() { this.processors = []; } push(p) { this.processors.push(p); } }
 export async function read_audio() { return new Float32Array(0); }
 `);
 

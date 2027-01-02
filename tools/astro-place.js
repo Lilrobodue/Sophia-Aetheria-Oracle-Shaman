@@ -104,9 +104,20 @@ function cityKeyCandidates(query) {
   return [...new Set([n, head])].filter(Boolean);
 }
 
+// "Paris, Texas" is not in France and "London, Ontario" is not in England: a state or a country after the comma says
+// which clock the town must be on. If the town we hold is on another one, the lookup has to find the right town.
+const STATES = /^(?:usa?|united states(?: of america)?|america|canada|alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new (?:hampshire|jersey|mexico|york)|(?:north|south) (?:carolina|dakota)|ohio|oklahoma|oregon|pennsylvania|rhode island|tennessee|texas|utah|vermont|virginia|washington|west virginia|wisconsin|wyoming|ontario|quebec|british columbia|alberta|manitoba|saskatchewan|nova scotia|new brunswick|newfoundland|tx|oh|ky|ny|nj|ct|fl|ca|wa|or|wi|mi|mn|ia|ks|ok|wy|ut|nv|nm|nh|vt|ri|wv|va|nc|ak|hi|on|bc|qc|ab|mb|ns)$/;
+function elsewhere(query, timezone) {
+  return String(query).split(',').slice(1).map(normalizeCity).some(q =>
+    STATES.test(q) ? !/^(?:America|US|Canada|Pacific\/Honolulu)/.test(timezone)
+    : q === 'georgia' ? !/^America|Tbilisi/.test(timezone)
+    : /^(?:uk|united kingdom|great britain|england|scotland|wales|northern ireland)$/.test(q) ? !/^Europe\/London/.test(timezone)
+    : q === 'australia' ? !/^Australia/.test(timezone) : false);
+}
+
 function lookupOffline(query) {
   for (const key of cityKeyCandidates(query)) {
-    if (CITIES[key]) {
+    if (CITIES[key] && !elsewhere(query, CITIES[key][2])) {
       const [latitude, longitude, timezone] = CITIES[key];
       return {
         name: key.replace(/\b\w/g, c => c.toUpperCase()),
@@ -184,6 +195,7 @@ export async function resolvePlace(query, opts = {}) {
 
   return lookupOffline(raw)
       || await lookupOnline(raw, opts)
+      || (/^[^,\s]+(?: [^,\s]+)+$/.test(raw) ? await lookupOnline(raw.replace(/ (?=\S+$)/, ', '), opts) : null)      // "Dublin Ireland", typed with no comma
       || (() => {
            throw new Error(
              `Could not resolve birth place "${raw}". Give coordinates instead, as "latitude,longitude".`

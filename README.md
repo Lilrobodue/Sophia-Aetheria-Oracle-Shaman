@@ -34,6 +34,10 @@ Sophia is a warm, grounded spiritual guide with deep fluency across symbolic tra
 
 She's conversational, not prescriptive — a companion for reflection and self-awareness.
 
+**She reaches for her tools herself.** Ask for a card and she draws one. Say something a card, a rune or a hexagram could meet, and she may reach for it unasked, or offer to. When you only need to be heard, she listens and draws nothing. Whatever she draws is shown on screen first, and she speaks from that. Sound, a listening session and a web search never start unless you ask. If you would rather she waited to be asked, switch the reaching off under Tools.
+
+**She goes over her own words.** Small models make things up. Before a reply counts, she checks it for a card that was never drawn, for saying she is a person, for a tone that is said to heal, and for the same sentence as last time. What is wrong is left out, or she says it once more.
+
 ## 〰️ The Aetheria Frequency System
 
 A 27-frequency harmonic framework built on **432 Hz tuning** and 3-6-9 harmonics, spanning three body-mind regimes:
@@ -75,7 +79,7 @@ Also included: a rest-baseline capture, a live oscilloscope, a sleep mode, and p
 
 Sophia's language model runs **on your device** — nothing is sent to a server:
 
-- **In-browser** via WebGPU / Transformers.js — ships several small ONNX models (Qwen2.5, Gemma 3/4, LiquidAI LFM2.5, and more)
+- **In-browser** via WebGPU / Transformers.js — ships several small ONNX models (Qwen 2.5 and 3.5, Gemma 4, LiquidAI LFM2.5 and LFM3, and more)
 - **Local endpoints** — optionally point her at your own **Ollama**, **llama.cpp**, or **LM Studio** for larger models (Gemma, Llama, etc.)
 
 No API keys, no accounts, no telemetry. The full Aetheria system prompt and frequency reference travel with the model, on your machine.
@@ -137,6 +141,11 @@ node tools/calibration-harness.mjs --dir <your-session-folder>
 | `aetheria-signal.js` | Signal calibration gate + provenance |
 | `aetheria-reading.js` · `sophia-reading.js` | The headband reading: contact, band shares, change from your own start, the place on the 27. No signal, no reading |
 | `care.js` | When someone writes that they want to die: checked before any reading, cast, memory or model. While its card is up, a reply still on its way is dropped: not shown, not read aloud, not kept |
+| `sophia-safety.js` | How she notices that somebody may be in danger: an emergency, a poisoning, an overdose, abuse, a goodbye. Nothing is drawn or played then, and the right number stands on the page before she answers. It matches words and will miss some |
+| `sophia-sense.js` · `sophia-feel.js` · `sophia-feel.bin` | How she knows what a moment asks for: written rules first, then a small table learned from made-up example messages. It runs on your device, and nothing you write is used for learning |
+| `sophia-ear.js` · `sophia-ear.bin` | Hears a wish that is not put in the usual words, and a promise of hers that she could not keep. Learned from made-up messages too, and the written rules come first |
+| `sophia-counts.js` | The days and the sums. The page reads the calendar; for a sum the model only writes down what is to be worked out, and the page checks the numbers and does it |
+| `sophia-meanings.js` | What each card, rune, hexagram and tone says, in plain words, for her to speak from |
 | `interval-analysis.js` · `prescription-engine.js` | Harmonic coherence, session lengths, the session guide |
 | `aetheria-bus.js` | Event bus linking sensors to the app |
 | `transduction-solver.html` | Biological frequency-transduction model |

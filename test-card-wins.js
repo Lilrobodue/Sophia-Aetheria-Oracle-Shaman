@@ -44,7 +44,7 @@ const free = () => !page.el('sendBtn').disabled && page.run('sophiaBusy') === fa
     ok(begun && up() && !/heaven|forward|Error/.test(chat()) && !page.spoken.length && kept() === '[0,0]' && line.length === 1 && page.errors.length === errors, `${how}: not in the chat, not read aloud, not kept, no error`);
     ok(s.stopped && free1 && free(), 'the server is told to stop, and the next message can be written at once');
     page.run('closeCare()'); await write('thank you'); const n = line[1]; n.text = 'I am here.'; n.send(n.text); n.end(); await page.tick(2000);
-    ok(/I am here/.test(chat()) && page.spoken.join() === 'I am here.' && kept() === '[1,0]' && free(), 'after closing it, the next answer comes as always');
+    ok(/I am here/.test(chat()) && /^I am here\. 988 is there[^.]*\.$/.test(page.spoken.join()) && kept() === '[1,0]' && free(), 'after closing it, the next answer comes as always, and one short line still points to 988 (what was said before the card is remembered)');
   }
 
   open(); page.run(`speakText(${JSON.stringify(HALF + REST + HALF + REST)}, true)`); await page.tick(300);

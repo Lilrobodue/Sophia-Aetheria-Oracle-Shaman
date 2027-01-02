@@ -174,6 +174,12 @@ export function parseNativeToolCall(text) {
 export function parseHermesToolCall(text) {
   const m = /<tool_call>\s*([\s\S]*?)\s*<\/tool_call>/.exec(text || '');
   if (!m) return null;
+  const fn = /<function=([A-Za-z_]\w*)>([\s\S]*?)(?:<\/function>|$)/.exec(m[1]);
+  if (fn) {
+    const args = {};
+    for (const p of fn[2].matchAll(/<parameter=([A-Za-z_]\w*)>\n?([\s\S]*?)\n?<\/parameter>/g)) args[p[1]] = /^\s*(?:[\[{"']|-?\d+(?:\.\d+)?\s*$|(?:true|false|null|none)\s*$)/i.test(p[2]) ? parsePyLiteral(p[2]) : p[2].trim();
+    return { name: fn[1], args: unwrapParams(args) };
+  }
   const v = parsePyLiteral(m[1]);
   const o = Array.isArray(v) ? v[0] : v;
   if (!o || typeof o !== 'object') return null;

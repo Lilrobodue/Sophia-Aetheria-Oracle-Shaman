@@ -40,6 +40,9 @@ ok('explicit coordinates', coords.source==='coordinates' && coords.longitude<-11
 ok('rejects out-of-range coords', await resolvePlace('91, 0').then(()=>false,()=>true));
 const accent = await resolvePlace('Sao Paulo');
 ok('offline accent-folded match', accent.latitude<-23 && accent.timezone==='America/Sao_Paulo', accent.name);
+const texas = await resolvePlace('Paris, Texas'), ontario = await resolvePlace('London, Ontario');
+ok('Paris, Texas is not Paris in France', texas.timezone==='America/Chicago' && /^America/.test(ontario.timezone), texas.name+' / '+ontario.name);
+ok('and Paris, France still is', (await resolvePlace('Paris, France')).source==='offline' && (await resolvePlace('New York, NY')).source==='offline');
 const online = await resolvePlace('Twin Falls, Idaho');
 ok('online geocode fallback', online && online.source==='open-meteo' && Math.abs(online.latitude-42.56)<0.3, (online&&online.name)+' '+(online&&online.latitude));
 

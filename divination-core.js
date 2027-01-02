@@ -471,7 +471,7 @@ function buildDeck() {
 }
 
 const SPREADS = {
-  single:      ['Signal'],
+  single:      ['The card'],
   three:       ['Past','Present','Emerging'],
   regime:      ['GUT — body','HEART — feeling','HEAD — knowing'],
   horseshoe:   ['Past','Present','Hidden influence','Obstacle','Environment','Advice','Outcome'],
@@ -543,7 +543,7 @@ const ELDER_FUTHARK_FULL = [
   ['Dagaz','ᛞ','Day, breakthrough',false],          ['Othala','ᛟ','Inheritance, homeland',true]
 ];
 const RUNE_SPREADS = {
-  single: ['Signal'],
+  single: ['The rune'],
   norn:   ['Urd — what is laid down','Verdandi — what is turning','Skuld — what is owed'],
   cross:  ['Overview','Challenge','Past','Future','Foundation'],
   regime: ['GUT','HEART','HEAD']

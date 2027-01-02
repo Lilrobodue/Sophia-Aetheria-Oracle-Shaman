@@ -22,6 +22,14 @@ const EXTRA_URLS = [
   // The brain reading: contact, shares, change from your start, the 27
   './aetheria-reading.js?v=105',
   './sophia-reading.js?v=105',
+  './sophia-meanings.js?v=105',
+  './sophia-safety.js?v=105',
+  './sophia-sense.js?v=105',
+  './sophia-feel.js?v=105',
+  './sophia-feel.bin?v=105',
+  './sophia-ear.js?v=105',
+  './sophia-ear.bin?v=105',
+  './sophia-counts.js?v=105',
   './interval-analysis.js?v=105',
   './prescription-engine.js?v=105',
   './spiral-wave.js?v=105',
@@ -85,7 +93,11 @@ self.addEventListener('activate', (event) => {
       Promise.all(
         keys
           .filter((key) => key.startsWith('sophia-') && key !== CACHE_VERSION)
-          .map((key) => caches.delete(key))
+          .map(async (key) => {
+            // the model runtime lives here too: without it a downloaded model cannot start offline
+            try { const from = await caches.open(key), to = await caches.open(CACHE_VERSION); for (const q of await from.keys()) if (q.url.startsWith('https://cdn.jsdelivr.net/') && !(await to.match(q))) await to.put(q, await from.match(q)); } catch (e) {}
+            return caches.delete(key);
+          })
       )
     ).then(() => self.clients.claim())
   );
